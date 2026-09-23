@@ -1,0 +1,11 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Environment variables / secrets
+.env
+
+# Data
+data/raw/
+data/processed/
