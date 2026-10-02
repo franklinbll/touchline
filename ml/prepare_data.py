@@ -1,8 +1,15 @@
 import pandas as pd
 
 
+# ============================================================
+# HELPER FUNCTIONS
+# ============================================================
+
 def get_points(match, team):
-    # Check if the team was the home team
+    # Return the number of league points earned by a team
+    # in a single match.
+
+    # If the team was playing at home:
     if team == match["HomeTeam"]:
         if match["FTR"] == "H":
             return 3
@@ -11,7 +18,7 @@ def get_points(match, team):
         else:
             return 0
 
-    # Otherwise, check if the team was the away team
+    # If the team was playing away:
     elif team == match["AwayTeam"]:
         if match["FTR"] == "A":
             return 3
@@ -21,21 +28,246 @@ def get_points(match, team):
             return 0
 
 
+def get_goals_scored(match, team):
+    # Return the number of goals scored by a team
+    # in a single match.
+
+    # If the team was the home team, its goals are stored
+    # in FTHG (Full Time Home Goals).
+    if team == match["HomeTeam"]:
+        return match["FTHG"]
+
+    # Otherwise, the team was the away team, so its goals
+    # are stored in FTAG (Full Time Away Goals).
+    else:
+        return match["FTAG"]
+
+
+def get_goals_conceded(match, team):
+    # Return the number of goals conceded by a team
+    # in a single match.
+
+    # If the team was the home team, the goals it conceded
+    # are the goals scored by the away team.
+    if team == match["HomeTeam"]:
+        return match["FTAG"]
+
+    # Otherwise, the team was the away team, so the goals
+    # it conceded are the goals scored by the home team.
+    else:
+        return match["FTHG"]
+
+def get_shots(match, team):
+    if team == match["HomeTeam"]:
+        return match["HS"]
+    else:
+        return match["AS"]
+
+def get_shots_on_target(match, team):
+    if team == match["HomeTeam"]:
+        return match["HST"]
+    else:
+        return match["AST"]
 
 
 
+# ============================================================
+# RECENT-FORM FUNCTIONS
+# ============================================================
+
+def get_last_5_points(df, team, current_date):
+    # Find all matches involving this team that happened
+    # BEFORE the match we are currently creating features for.
+    #
+    # The team could have played as either the home team
+    # or the away team.
+    previous_matches = df[
+        ((df["HomeTeam"] == team) | (df["AwayTeam"] == team))
+        & (df["Date"] < current_date)
+    ]
+
+    # The DataFrame is already sorted from oldest to newest.
+    # Therefore, tail(5) gives us the team's 5 most recent
+    # matches before the current match.
+    last_five = previous_matches.tail(5)
+
+    # A team needs 5 previous matches for us to calculate
+    # a complete last-5 form score.
+    #
+    # This mainly affects matches near the beginning of our
+    # dataset where we do not yet have enough historical data.
+    if len(last_five) < 5:
+        return None
+
+    # Start the team's form score at 0.
+    points = 0
+
+    # iterrows() gives us the index and the row for each match.
+    # We do not need the index, so "_" is used to ignore it.
+    for _, match in last_five.iterrows():
+
+        # get_points() returns:
+        # 3 for a win
+        # 1 for a draw
+        # 0 for a loss
+        #
+        # Add the points from this match to the team's total.
+        points += get_points(match, team)
+
+    # Return the total points earned across the previous
+    # 5 Premier League matches.
+    #
+    # The result will be between 0 and 15.
+    return points
 
 
+def get_last_5_home_points(df, team, current_date):
+    # Find matches before the current match where this team
+    # specifically played at home.
+    previous_home_matches = df[
+        (df["HomeTeam"] == team)
+        & (df["Date"] < current_date)
+    ]
+
+    # Take the team's 5 most recent home matches.
+    last_five_home = previous_home_matches.tail(5)
+
+    # If we do not have 5 previous home matches,
+    # we cannot calculate a complete home-form score.
+    if len(last_five_home) < 5:
+        return None
+
+    # Start the total at 0.
+    points = 0
+
+    # Add the league points earned in each of those
+    # 5 home matches.
+    for _, match in last_five_home.iterrows():
+        points += get_points(match, team)
+
+    # Return the total points earned across the team's
+    # previous 5 home Premier League matches.
+    return points
 
 
+def get_last_5_away_points(df, team, current_date):
+    # Find matches before the current match where this team
+    # specifically played away.
+    previous_away_matches = df[
+        (df["AwayTeam"] == team)
+        & (df["Date"] < current_date)
+    ]
+
+    # Take the team's 5 most recent away matches.
+    last_five_away = previous_away_matches.tail(5)
+
+    # If we do not have 5 previous away matches,
+    # we cannot calculate a complete away-form score.
+    if len(last_five_away) < 5:
+        return None
+
+    # Start the total at 0.
+    points = 0
+
+    # Add the league points earned in each of those
+    # 5 away matches.
+    for _, match in last_five_away.iterrows():
+        points += get_points(match, team)
+
+    # Return the total points earned across the team's
+    # previous 5 away Premier League matches.
+    return points
 
 
+def get_last_5_goals(df, team, current_date):
+    # Find all matches involving this team that happened
+    # BEFORE the match we are currently creating features for.
+    previous_matches = df[
+        ((df["HomeTeam"] == team) | (df["AwayTeam"] == team))
+        & (df["Date"] < current_date)
+    ]
+
+    # Take the team's 5 most recent Premier League matches.
+    last_five = previous_matches.tail(5)
+
+    # A team needs 5 previous matches for us to calculate
+    # complete last-5 goal statistics.
+    #
+    # If there are fewer than 5, return two missing values:
+    # one for goals scored and one for goals conceded.
+    if len(last_five) < 5:
+        return None, None
+
+    # Start both totals at 0.
+    goals_scored = 0
+    goals_conceded = 0
+
+    # Go through each of the team's previous 5 matches.
+    for _, match in last_five.iterrows():
+
+        # Add the goals this team scored in the match.
+        goals_scored += get_goals_scored(match, team)
+
+        # Add the goals this team conceded in the match.
+        goals_conceded += get_goals_conceded(match, team)
+
+    # Return both values.
+    #
+    # Because two values are returned, we can later store them
+    # in two variables at the same time:
+    #
+    # goals_scored, goals_conceded = get_last_5_goals(...)
+    return goals_scored, goals_conceded
+
+def get_last_5_shots(df, team, current_date):
+    # Find all matches involving this team that happened
+    # BEFORE the match we are currently creating features for.
+    previous_matches = df[
+        ((df["HomeTeam"] == team) | (df["AwayTeam"] == team))
+        & (df["Date"] < current_date)
+    ]
+
+    # Take the team's 5 most recent Premier League matches.
+    last_five = previous_matches.tail(5)
+
+    # A team needs 5 previous matches for us to calculate
+    # complete last-5 shooting statistics.
+    #
+    # If there are fewer than 5, return two missing values:
+    # one for total shots and one for shots on target.
+    if len(last_five) < 5:
+        return None, None
+
+    # Start both totals at 0.
+    shots = 0
+    shots_on_target = 0
+
+    # Go through each of the team's previous 5 matches.
+    for _, match in last_five.iterrows():
+
+        # Add the total number of shots this team took
+        # in this match.
+        shots += get_shots(match, team)
+
+        # Add the number of shots on target this team had
+        # in this match.
+        shots_on_target += get_shots_on_target(match, team)
+
+    # Return both totals.
+    #
+    # For example, this could return:
+    # (68, 24)
+    #
+    # meaning the team had 68 total shots and
+    # 24 shots on target across its previous 5 matches.
+    return shots, shots_on_target
 
 
+# ============================================================
+# LOAD HISTORICAL PREMIER LEAGUE DATA
+# ============================================================
 
-
-
-# Columns we need from the original Football-Data CSV files
+# Columns we need from the original Football-Data CSV files.
 columns = [
     "Date",
     "HomeTeam",
@@ -49,7 +281,7 @@ columns = [
     "AST"
 ]
 
-# Premier League seasons included in our historical dataset
+# Premier League seasons included in our historical dataset.
 seasons = [
     "2015-2016",
     "2016-2017",
@@ -64,33 +296,199 @@ seasons = [
     "2025-2026"
 ]
 
-# Store each season's DataFrame before combining them
+# This list will temporarily store the DataFrame
+# for each individual season.
 all_seasons = []
 
-# Load and clean each season
+# Load and clean each season one at a time.
 for season in seasons:
+
+    # Build the path to this season's CSV file.
     file_path = f"data/raw/{season}.csv"
 
-    # Read the season's CSV into a DataFrame
+    # Read the CSV into a pandas DataFrame.
     df = pd.read_csv(file_path)
 
-    # Keep only the columns our project needs
+    # Keep only the columns our project needs.
     df = df[columns]
 
-    # Record which season each match belongs to
+    # Add the season so that every match still records
+    # which Premier League season it belongs to.
     df["Season"] = season
 
-    # Save this season's DataFrame to our list
+    # Store this season's DataFrame in our list.
     all_seasons.append(df)
 
-# Combine all 11 seasons into one DataFrame
+
+# ============================================================
+# COMBINE AND ORGANIZE THE DATA
+# ============================================================
+
+# Combine all 11 seasons into one DataFrame.
 df = pd.concat(all_seasons, ignore_index=True)
 
-# Convert Date from text into a pandas datetime
-df["Date"] = pd.to_datetime(df["Date"], format="mixed", dayfirst=True)
+# Convert the Date column from text into actual pandas
+# datetime values so dates can be compared correctly.
+df["Date"] = pd.to_datetime(
+    df["Date"],
+    format="mixed",
+    dayfirst=True
+)
 
-# Sort all matches from oldest to newest and reset index
+# Sort every match from oldest to newest.
+#
+# This is important because our feature calculations depend
+# on knowing which matches happened before the current match.
 df = df.sort_values("Date").reset_index(drop=True)
 
-# Save the cleaned dataset
-df.to_csv("data/processed/premier_league_matches.csv", index=False)
+
+# ============================================================
+# CREATE STORAGE FOR OUR NEW FEATURES
+# ============================================================
+
+# These lists will store general recent-form points.
+home_last_5_points = []
+away_last_5_points = []
+
+# These lists will store venue-specific recent-form points.
+home_last_5_home_points = []
+away_last_5_away_points = []
+
+# These lists will store goals scored across the previous
+# 5 Premier League matches.
+home_last_5_goals_scored = []
+away_last_5_goals_scored = []
+
+# These lists will store goals conceded across the previous
+# 5 Premier League matches.
+home_last_5_goals_conceded = []
+away_last_5_goals_conceded = []
+
+
+# ============================================================
+# CALCULATE FEATURES FOR EVERY MATCH
+# ============================================================
+
+# Go through every match in chronological order.
+#
+# For each row, "match" represents the current match for which
+# we are creating pre-match features.
+for _, match in df.iterrows():
+
+    # --------------------------------------------------------
+    # GENERAL RECENT FORM
+    # --------------------------------------------------------
+
+    # Calculate how many league points the home team earned
+    # across its previous 5 Premier League matches.
+    home_points = get_last_5_points(
+        df,
+        match["HomeTeam"],
+        match["Date"]
+    )
+
+    # Calculate how many league points the away team earned
+    # across its previous 5 Premier League matches.
+    away_points = get_last_5_points(
+        df,
+        match["AwayTeam"],
+        match["Date"]
+    )
+
+    # --------------------------------------------------------
+    # HOME/AWAY-SPECIFIC FORM
+    # --------------------------------------------------------
+
+    # Calculate how many league points the home team earned
+    # across its previous 5 HOME Premier League matches.
+    home_home_points = get_last_5_home_points(
+        df,
+        match["HomeTeam"],
+        match["Date"]
+    )
+
+    # Calculate how many league points the away team earned
+    # across its previous 5 AWAY Premier League matches.
+    away_away_points = get_last_5_away_points(
+        df,
+        match["AwayTeam"],
+        match["Date"]
+    )
+
+    # --------------------------------------------------------
+    # RECENT GOALS SCORED AND CONCEDED
+    # --------------------------------------------------------
+
+    # Calculate how many goals the home team scored and
+    # conceded across its previous 5 Premier League matches.
+    #
+    # get_last_5_goals() returns two values, so Python stores
+    # the first in home_goals_scored and the second in
+    # home_goals_conceded.
+    home_goals_scored, home_goals_conceded = get_last_5_goals(
+        df,
+        match["HomeTeam"],
+        match["Date"]
+    )
+
+    # Do the same thing for the away team.
+    away_goals_scored, away_goals_conceded = get_last_5_goals(
+        df,
+        match["AwayTeam"],
+        match["Date"]
+    )
+
+    # --------------------------------------------------------
+    # STORE THE RESULTS
+    # --------------------------------------------------------
+
+    # Store the general recent-form values.
+    home_last_5_points.append(home_points)
+    away_last_5_points.append(away_points)
+
+    # Store the venue-specific recent-form values.
+    home_last_5_home_points.append(home_home_points)
+    away_last_5_away_points.append(away_away_points)
+
+    # Store the recent goal-scoring values.
+    home_last_5_goals_scored.append(home_goals_scored)
+    away_last_5_goals_scored.append(away_goals_scored)
+
+    # Store the recent goals-conceded values.
+    home_last_5_goals_conceded.append(home_goals_conceded)
+    away_last_5_goals_conceded.append(away_goals_conceded)
+
+
+# ============================================================
+# ADD FEATURES TO THE DATAFRAME
+# ============================================================
+
+# General recent form.
+df["HomeLast5Points"] = home_last_5_points
+df["AwayLast5Points"] = away_last_5_points
+
+# Home/away-specific recent form.
+df["HomeLast5HomePoints"] = home_last_5_home_points
+df["AwayLast5AwayPoints"] = away_last_5_away_points
+
+# Recent attacking form.
+df["HomeLast5GoalsScored"] = home_last_5_goals_scored
+df["AwayLast5GoalsScored"] = away_last_5_goals_scored
+
+# Recent defensive form.
+df["HomeLast5GoalsConceded"] = home_last_5_goals_conceded
+df["AwayLast5GoalsConceded"] = away_last_5_goals_conceded
+
+
+# ============================================================
+# SAVE THE PROCESSED DATASET
+# ============================================================
+
+# Save the cleaned and feature-engineered dataset.
+#
+# index=False prevents pandas from adding its own row-number
+# column to the CSV.
+df.to_csv(
+    "data/processed/premier_league_matches.csv",
+    index=False
+)
