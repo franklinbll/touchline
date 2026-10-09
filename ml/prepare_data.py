@@ -559,6 +559,69 @@ df["AwayLast5AvgShots"] = away_last_5_avg_shots
 df["HomeLast5AvgShotsOnTarget"] = home_last_5_avg_shots_on_target
 df["AwayLast5AvgShotsOnTarget"] = away_last_5_avg_shots_on_target
 
+# ============================================================
+# CALCULATE HISTORICAL ELO RATINGS
+# ============================================================
+
+def calculate_elo_features(df):
+    # Store each team's current Elo rating in a dictionary.
+    #
+    # Example:
+    # {"Arsenal": 1500, "Chelsea": 1500}
+    #
+    # Teams not yet encountered will start with 1500 Elo.
+    team_ratings = {}
+
+    # Store the pre-match Elo ratings for each match.
+    home_elo_values = []
+    away_elo_values = []
+
+    # Process matches in chronological order.
+    #
+    # Each match must use the ratings available BEFORE
+    # that match takes place.
+    for match in df.itertuples(index=False):
+        home_team = match.HomeTeam
+        away_team = match.AwayTeam
+        result = match.FTR
+
+        # Get both teams' current ratings.
+        #
+        # .get(team, 1500) returns 1500 if the team
+        # does not already exist in the dictionary.
+        home_elo = team_ratings.get(home_team, 1500)
+        away_elo = team_ratings.get(away_team, 1500)
+
+        # Save the ratings BEFORE updating them.
+        #
+        # These are the values our machine learning
+        # model will eventually use for predictions.
+        home_elo_values.append(home_elo)
+        away_elo_values.append(away_elo)
+
+        # Calculate updated ratings using the result
+        # of the match that just finished.
+        new_home_elo, new_away_elo = update_elo_ratings(
+            home_elo, away_elo, result
+        )
+
+        # Save the updated ratings so they're available
+        # when these teams play their next matches.
+        team_ratings[home_team] = new_home_elo
+        team_ratings[away_team] = new_away_elo
+
+    # Add the pre-match Elo ratings as new columns.
+    df["HomeElo"] = home_elo_values
+    df["AwayElo"] = away_elo_values
+
+    return df
+
+# ============================================================
+# ADD ELO RATINGS TO OUR DATASET
+# ============================================================
+
+# Calculate pre-match Elo ratings for all historical matches.
+df = calculate_elo_features(df)
 
 # ============================================================
 # SAVE THE PROCESSED DATASET
@@ -588,7 +651,7 @@ print(df[df["HomeLast5Points"].isna()][
 # PREPARE DATASET FOR MACHINE LEARNING
 # ============================================================
 
-# Identify the columns containing our 12 engineered features.
+# Identify the columns containing our 14 engineered features.
 feature_columns = df.columns[11:]
 
 # Remove matches with missing values in any feature.
@@ -627,3 +690,39 @@ for result in ["H", "D", "A"]:
         f"Arsenal = {new_home:.2f}, "
         f"Chelsea = {new_away:.2f}"
     )
+
+# Display the first 10 matches with their Elo ratings.
+print("\nFirst 10 Elo ratings:")
+print(df[["Date", "HomeTeam", "AwayTeam", "HomeElo", "AwayElo"]].head(10))
+
+# Check whether either Elo column contains missing values.
+print("\nMissing Elo values:")
+print(df[["HomeElo", "AwayElo"]].isna().sum())
+
+# Display the updated dataset dimensions.
+print("\nDataset shape with Elo:", df.shape)
+
+# ============================================================
+# ANALYZE BRIER SCORE BY MATCH OUTCOME
+# ============================================================
+
+# Calculate the average squared probability error
+# for each outcome separately.
+#
+# This helps us understand whether our model is better
+# at estimating home wins, draws, or away wins.
+#
+# The three values add up to our multiclass Brier score.
+print("\nBrier score breakdown by outcome:")
+
+for i, outcome in enumerate(classes):
+    # Compare the predicted probability for this outcome
+    # against whether it actually happened (1 or 0).
+    outcome_errors = (
+        val_probabilities[:, i] - actual_results[:, i]
+    ) ** 2
+
+    # Calculate the average squared error across all matches.
+    outcome_brier = outcome_errors.mean()
+
+    print(f"{outcome}: {outcome_brier:.4f}")
