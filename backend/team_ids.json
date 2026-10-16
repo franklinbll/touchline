@@ -39,6 +39,11 @@
     "status": "verified",
     "source": "https://www.football-data.org/documentation/quickstart"
   },
+  "Coventry": {
+    "id": 1076,
+    "status": "verified",
+    "source": "User-confirmed authenticated football-data.org API response: 1076 = Coventry City FC. Exact endpoint not supplied; no new request made."
+  },
   "Crystal Palace": {
     "id": 354,
     "status": "verified",

@@ -145,8 +145,10 @@ def normalize_season_snapshot(payload: dict, *, observed_at: datetime,
             raise ValueError("Invalid or duplicate API match ID")
         ids.add(row["id"])
         home, away = row.get("homeTeam", {}).get("id"), row.get("awayTeam", {}).get("id")
-        if type(home) is not int or type(away) is not int or home not in known or away not in known:
-            raise ValueError(f"Missing or unmapped API teams: {home}, {away}")
+        unmapped = [f"{side}={team_id!r}" for side, team_id in (("home", home), ("away", away))
+                    if type(team_id) is not int or team_id not in known]
+        if unmapped:
+            raise ValueError("Missing or unmapped API teams: " + ", ".join(unmapped))
         if not start <= utc(row["utcDate"]) < end:
             raise ValueError("Unexpected current-season kickoff boundary")
         if row.get("status") not in allowed:

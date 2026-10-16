@@ -26,7 +26,7 @@ TEST_IDS = load_team_mapping()
 
 
 def sample_payload():
-    teams = list(TEST_IDS.values())[:20]
+    teams = [team_id for team_id in TEST_IDS.values() if team_id != 1076][:20]
     rows = []
     for home in teams:
         for away in teams:
@@ -64,9 +64,9 @@ class ArchiveTests(unittest.TestCase):
 
     def test_mapping_status_is_not_silently_bypassed(self):
         unresolved = [name for name, entry in ENTRIES.items() if entry["status"] != "verified"]
-        self.assertEqual(len(ENTRIES), 34)
+        self.assertEqual(len(ENTRIES), 35)
         self.assertEqual(unresolved, [])
-        self.assertEqual(len(set(TEST_IDS.values())), 34)
+        self.assertEqual(len(set(TEST_IDS.values())), 35)
         self.assertEqual(load_team_mapping(), {name: entry["id"] for name, entry in ENTRIES.items()})
         with self.assertRaisesRegex(ValueError, "multiple CSV names"):
             validate_team_mapping({"one": 1, "two": 1})

@@ -50,7 +50,8 @@ five-match window does not exist.
 
 ## Team mapping and verification
 
-`team_ids.json` contains all 34 historical CSV names. Twenty IDs were checked against
+`team_ids.json` contains all 34 historical CSV names plus Coventry (1076), for
+35 unique verified IDs. Twenty historical IDs were checked against
 numeric ID/name pairs in the public
 [football-data.org v4 quickstart examples](https://www.football-data.org/documentation/quickstart)
 on October 15, 2026. Each verified entry records that source. This verifies the
@@ -88,6 +89,23 @@ Add reviewed mappings for any future club absent from this historical list befor
 using it. Duplicate IDs assigned to different CSV names still fail. Passing
 `team_ids=` directly remains an explicit caller-reviewed mapping; it does not
 independently verify identity.
+
+Coventry City FC's ID 1076 was confirmed by the user from an authenticated
+football-data.org response. It is stored under the canonical name `Coventry`;
+there are no Coventry records in the CSV archive, and none are fabricated.
+The registry can contain verified current-season clubs without historical rows.
+All 34 existing historical mappings are preserved. Snapshot validation now reports
+only the unknown side/ID: the old error printed both IDs when either was unknown,
+which incorrectly appeared to flag Arsenal (57) alongside Coventry.
+
+New teams start at Elo 1500 before their first eligible PL result. Their ratings
+then update against opponents' existing ratings using the unchanged K=20 formula.
+Recent form comes only from eligible completed PL matches; each general/home/away
+five-match window is independent. The feature dictionary retains `None` for
+insufficient windows. The diagnostic returns `status: insufficient_history`, lists
+`missing_features`, and retains the computed features (JSON null for missing values).
+Such inputs must not be sent to the models. Once the required windows exist, normal
+feature generation succeeds. Unverified IDs remain errors; no auto-assignment occurs.
 
 ## Current-season retrieval and completeness
 
@@ -149,7 +167,7 @@ from backend.historical_data import (
     fetch_current_season_snapshot, generate_hybrid_features,
 )
 
-team_ids = load_team_mapping()  # Validates all 34 historical mappings.
+team_ids = load_team_mapping()  # Historical mappings plus verified new clubs.
 archive = load_historical_matches(team_ids=team_ids)
 # Explicit authenticated request at runtime, not executed during this task:
 snapshot = fetch_current_season_snapshot(team_ids=team_ids)
@@ -172,6 +190,87 @@ and construct `pd.DataFrame([features], columns=saved_simple_columns)`. Pass it 
 `home_poisson_simple.joblib` and `away_poisson_simple.joblib`, then pass their expected
 goals to `ml.poisson_utils.calculate_match_probabilities`. No inference endpoint or
 model files were changed. The existing endpoint still uses its original models.
+
+## Live diagnostic (explicit opt-in)
+
+Run from the repository root with `FOOTBALL_DATA_API_KEY` already configured in
+the process environment:
+
+```powershell
+.venv/Scripts/python.exe -m backend.diagnose_live_features
+```
+
+If your key exists only in your local `.env`, you can explicitly load it in that
+local process without printing it or modifying the file:
+
+```powershell
+.venv/Scripts/python.exe -c "from dotenv import load_dotenv; load_dotenv(); from backend.diagnose_live_features import main; raise SystemExit(main())"
+```
+
+The diagnostic itself never loads `.env`. It makes one current-season request
+through `fetch_current_season_snapshot`, retaining the same response for fixture
+selection. It validates the archive and schedule, combines completed results,
+selects the earliest future SCHEDULED/TIMED fixture, and computes all ten inputs.
+It compares the generated Elo values against a separate replay that carries the
+archive ratings forward through current-season results. Feature arithmetic and
+production retrieval functions are unchanged.
+
+The JSON summary contains counts, selected fixture, ordered features, check results,
+and stage-specific errors. Unknown values remain null rather than being reported
+as zero. It also lists API names beside registry names (`mapped_name`) for every
+current-season team, with `has_historical_records` indicating CSV coverage:
+numeric membership and consistent API naming are checked, but semantic club identity
+is based on the reviewed mapping and this visible cross-check, not fuzzy matching.
+Transport errors expose only their status/category, and the token is redacted from
+the summary. No raw responses or request headers are printed.
+
+Exit code 0 means all diagnostic checks passed; 1 means a failure or unavailable
+input, including missing credentials, denied access, incomplete schedule, unknown
+teams, no upcoming fixture, or insufficient form history. Passing with zero finished
+matches only validates pre-season archive features; it does not exercise live Elo
+updates. This command uses the pipeline's configured 2026-27 season, not a silently
+substituted API default season.
+
+During implementation the real invocation validated 4,180 historical matches but
+stopped because the process environment lacked the key. No authenticated request
+was made. Real season availability, live team identity, merging real current results,
+and real-fixture feature generation remain unverified until a successful local run.
+
+## Everton vs Chelsea prediction diagnostic
+
+Run from the repository root with the key already set in the environment:
+
+```powershell
+.venv/Scripts/python.exe -m backend.diagnose_prediction
+```
+
+If the key is only in your local `.env`, explicitly load it in that process:
+
+```powershell
+.venv/Scripts/python.exe -c "from dotenv import load_dotenv; load_dotenv(); from backend.diagnose_prediction import main; raise SystemExit(main())"
+```
+
+This reads the existing simplified home/away Poisson joblib artifacts and saved
+feature-column list without training or writing artifacts. It requires exact ordered
+agreement between the calculated features, saved columns, and both models'
+`feature_names_in_`. Missing/non-finite features or invalid model outputs fail.
+The report includes all ten inputs, expected Everton/Chelsea goals, Home/Draw/Away
+percentages from the existing `calculate_match_probabilities`, and a sum-to-100 check.
+The utility's existing 0-10 goal grid and normalization are unchanged.
+
+Only fixture 560603 is selected, and its teams must be Everton (62) at home to
+Chelsea (61). Its actual kickoff/status come from the API. There is no fallback to
+another fixture. A missing, postponed, started, or finished fixture produces an
+explicit error. Both source observations must precede kickoff, and the diagnostic
+checks the clock again before and after inference. If kickoff passes during the run,
+the prediction is discarded. No historical cutoff override is exposed in the CLI.
+
+Exit code 0 means a prediction passed all checks; otherwise it is 1. The script
+does not load `.env` by itself or print the token. A run during implementation
+successfully validated model metadata and 4,180 historical matches but stopped
+because the process lacked `FOOTBALL_DATA_API_KEY`. No real Everton/Chelsea prediction
+has been generated here. Offline tests distinguish mock outputs and real saved-model
+inference on mocked API data from an authenticated live prediction.
 
 ## Offline tests
 
