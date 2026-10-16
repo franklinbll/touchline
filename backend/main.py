@@ -1,5 +1,5 @@
 from fastapi import FastAPI, HTTPException, Path as PathParameter
-from backend.prediction_service import PredictionError, predict_fixture
+from backend.prediction_repository import PredictionStorageError, get_prediction
 import pandas as pd
 from pathlib import Path
 
@@ -88,25 +88,18 @@ def get_model_prediction(match_index: int = 0):
     }
 
 @app.get("/predictions/model/{match_id}")
-def get_live_model_prediction(match_id: int = PathParameter(gt=0)):
+def get_live_model_prediction(match_id: int = PathParameter(gt=0, le=9223372036854775807)):
     try:
-        report = predict_fixture(match_id)
-    except PredictionError as error:
-        raise HTTPException(status_code=error.status_code,
-                            detail={"code": error.code, "message": str(error)}) from None
-    fixture, prediction = report["selected_fixture"], report["prediction"]
-    probabilities = prediction["probabilities_percent"]
-    return {
-        "fixture_id": fixture["id"],
-        "home_team": fixture["home"]["name"], "home_team_id": fixture["home"]["id"],
-        "away_team": fixture["away"]["name"], "away_team_id": fixture["away"]["id"],
-        "kickoff": fixture["kickoff_utc"],
-        "expected_home_goals": prediction["expected_goals"]["home"],
-        "expected_away_goals": prediction["expected_goals"]["away"],
-        "home_win_probability": probabilities["home_win"] / 100,
-        "draw_probability": probabilities["draw"] / 100,
-        "away_win_probability": probabilities["away_win"] / 100,
-    }
+        prediction = get_prediction(match_id)
+    except PredictionStorageError:
+        raise HTTPException(status_code=503, detail={
+            "code": "prediction_storage_unavailable", "message": "Prediction storage is unavailable"
+        }) from None
+    if prediction is None:
+        raise HTTPException(status_code=404, detail={
+            "code": "prediction_not_available", "message": "A stored prediction is not yet available for this fixture"
+        })
+    return prediction
 
 
 @app.get("/fixtures")

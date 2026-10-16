@@ -1,17 +1,13 @@
 """Exercise FastAPI via ASGI directly, without HTTP clients or network access."""
 import asyncio
-from datetime import datetime
 import json
 import unittest
 from unittest.mock import patch
 
-import requests
 
 from backend.main import app
-from backend.feature_engineering import FEATURE_COLUMNS
-from test_historical_data import OBSERVED
-from test_prediction_diagnostic import payload_for_target, fake_model
-from test_new_teams import coventry_payload
+from backend.prediction_repository import PredictionStorageError
+from test_prediction_repository import record
 
 
 async def get(path):
@@ -38,79 +34,65 @@ async def get(path):
 
 
 class EndpointTests(unittest.IsolatedAsyncioTestCase):
-    async def call(self, match_id=560603, payload=None, api_error=None, model_error=None, key="mock-only"):
-        home, away = fake_model(1.5), fake_model(0.8)
-        with patch("os.getenv", return_value=key), \
-                patch("backend.prediction_service.datetime", wraps=datetime) as clock, \
-                patch("backend.historical_data.datetime", wraps=datetime) as history_clock, \
-                patch("backend.prediction_service.load_models", return_value=(home, away, list(FEATURE_COLUMNS)), side_effect=model_error), \
-                patch("backend.prediction_service.requests.get") as request:
-            clock.now.return_value = history_clock.now.return_value = OBSERVED
-            request.side_effect = api_error
-            request.return_value.json.return_value = payload_for_target() if payload is None else payload
+    async def test_database_url_loaded_when_only_in_dotenv(self):
+        from backend.database import ENV_PATH
+        # Run the real endpoint/repository/connection path, mocking only config
+        # loading and the driver. No local .env or live database is accessed.
+        with patch.dict("os.environ", {}, clear=True), \
+                patch("backend.database.load_dotenv") as loader, \
+                patch("backend.database.psycopg.connect") as connect:
+            def load_config(*args, **kwargs):
+                import os
+                os.environ["DATABASE_URL"] = "postgresql://mock:fake@invalid/test"
+            loader.side_effect = load_config
+            cursor = connect.return_value.__enter__.return_value.cursor.return_value.__enter__.return_value
+            cursor.fetchone.return_value = None
+            status, body = await get("/predictions/model/560603")
+            self.assertEqual(status, 404)
+            self.assertEqual(body["detail"]["code"], "prediction_not_available")
+            loader.assert_called_once_with(ENV_PATH, override=False)
+            connect.assert_called_once_with("postgresql://mock:fake@invalid/test", connect_timeout=10)
+            self.assertEqual(cursor.execute.call_args.args[1], (560603,))
+
+    async def call(self, match_id=560603, stored=None, error=None):
+        with patch("backend.main.get_prediction", return_value=stored, side_effect=error) as lookup, \
+                patch("backend.prediction_service.predict_fixture") as generate, \
+                patch("requests.get") as request, \
+                patch("backend.main.joblib.load") as models:
             response = await get(f"/predictions/model/{match_id}")
-        return response, home, request
-
-    async def test_success_generic_fixture_and_json_contract(self):
-        for match_id in (560603, 2):
-            (status, body), home, request = await self.call(match_id)
-            self.assertEqual(status, 200, body)
-            self.assertEqual(body["fixture_id"], match_id)
-            self.assertEqual(body["expected_home_goals"], 1.5)
-            self.assertEqual(body["expected_away_goals"], 0.8)
-            self.assertAlmostEqual(sum(body[k] for k in ("home_win_probability", "draw_probability", "away_win_probability")), 1)
-            self.assertEqual(list(home.predict.call_args.args[0].columns), list(FEATURE_COLUMNS))
-            self.assertIn("kickoff", body)
-            self.assertIn("home_team", body)
-            request.assert_called_once()
-
-    async def test_invalid_ids_rejected_before_fetch(self):
-        for value in (0, -1, "not-an-id"):
-            (status, _), home, request = await self.call(value)
-            self.assertEqual(status, 422)
-            home.predict.assert_not_called()
+            generate.assert_not_called()
             request.assert_not_called()
+            models.assert_not_called()
+        return response, lookup
 
-    async def test_missing_fixture(self):
-        (status, body), home, _ = await self.call(999999)
+    async def test_stored_prediction_available_after_kickoff(self):
+        stored = record()
+        (status, body), lookup = await self.call(stored=stored)
+        self.assertEqual(status, 200)
+        self.assertEqual(body["match_id"], stored["match_id"])
+        self.assertEqual(body["model_version"], stored["model_version"])
+        self.assertEqual(body["home_win_probability"], 0.4)
+        self.assertEqual(body["home_expected_goals"], 1.2)
+        self.assertEqual(body["kickoff_at"], "2020-01-02T00:00:00+00:00")
+        self.assertIn("generated_at", body)
+        lookup.assert_called_once_with(560603)
+
+    async def test_missing_prediction_does_not_generate(self):
+        (status, body), _ = await self.call()
         self.assertEqual(status, 404)
-        self.assertEqual(body["detail"]["code"], "fixture_not_found")
-        home.predict.assert_not_called()
+        self.assertEqual(body["detail"]["code"], "prediction_not_available")
 
-    async def test_past_and_postponed_rejected(self):
-        for mode in ("past", "postponed"):
-            payload = payload_for_target()
-            target = next(row for row in payload["matches"] if row["id"] == 560603)
-            if mode == "past":
-                target["utcDate"] = OBSERVED.isoformat()
-            else:
-                target["status"] = "POSTPONED"
-            (status, _), home, _ = await self.call(payload=payload)
-            self.assertEqual(status, 409)
-            home.predict.assert_not_called()
+    async def test_storage_failure_is_safe(self):
+        (status, body), _ = await self.call(error=PredictionStorageError("secret"))
+        self.assertEqual(status, 503)
+        self.assertEqual(body["detail"]["code"], "prediction_storage_unavailable")
+        self.assertNotIn("secret", str(body))
 
-    async def test_model_failure_and_missing_key(self):
-        for options in ({"model_error": FileNotFoundError("private path")}, {"key": None}):
-            (status, body), home, request = await self.call(**options)
-            self.assertEqual(status, 503)
-            self.assertNotIn("private path", str(body))
-            home.predict.assert_not_called()
-            request.assert_not_called()
-
-    async def test_upstream_failure_or_invalid_schedule(self):
-        for options in ({"api_error": requests.ConnectionError("sensitive headers")},
-                        {"payload": {"matches": [], "resultSet": {"count": 0}}}):
-            (status, body), home, _ = await self.call(**options)
-            self.assertEqual(status, 502)
-            self.assertNotIn("sensitive headers", str(body))
-            home.predict.assert_not_called()
-
-    async def test_new_club_insufficient_history(self):
-        (status, body), home, _ = await self.call(match_id=1, payload=coventry_payload())
-        self.assertEqual(status, 422)
-        self.assertEqual(body["detail"]["code"], "insufficient_history")
-        self.assertIn("AwayLast5Points", body["detail"]["message"])
-        home.predict.assert_not_called()
+    async def test_invalid_ids_rejected_before_lookup(self):
+        for value in (0, -1, "not-an-id", 9223372036854775808):
+            (status, _), lookup = await self.call(value)
+            self.assertEqual(status, 422)
+            lookup.assert_not_called()
 
     async def test_health_and_legacy_route_still_registered(self):
         self.assertEqual(await get("/health"), (200, {"status": "ok"}))
