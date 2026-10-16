@@ -29,6 +29,19 @@ def fake_model(value):
 
 
 class PredictionTests(unittest.TestCase):
+    def test_fixed_snapshot_is_repeatable_with_reloaded_real_models(self):
+        from copy import deepcopy
+        from datetime import timedelta
+        payload = payload_for_target()
+        first, _ = self.run_sample(payload)
+        self.assertEqual(first["status"], "passed")
+        reversed_payload = deepcopy(payload)
+        reversed_payload["matches"].reverse()
+        second, _ = self.run_sample(reversed_payload, now=lambda: OBSERVED + timedelta(minutes=1))
+        self.assertEqual(second["status"], "passed")
+        self.assertEqual(first["features"], second["features"])
+        self.assertEqual(first["prediction"], second["prediction"])
+
     def run_sample(self, payload=None, models=None, now=None):
         client = Mock()
         client.get.return_value.json.return_value = payload_for_target() if payload is None else payload

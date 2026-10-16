@@ -77,3 +77,31 @@ curl.exe -i http://127.0.0.1:8000/predictions/model/560603
 
 Schema inspection was read-only. Database inserts, conflict handling, rollback,
 and endpoint behavior are tested with mocks; no live insert was performed.
+
+## One-fixture storage diagnostic
+
+Preview an upcoming fixture within 24 hours without inserting anything:
+
+```powershell
+.\.venv\Scripts\python.exe -m backend.diagnose_prediction_storage
+```
+
+The diagnostic loads configuration without displaying credentials, selects the
+earliest eligible fixture, checks existing storage, and calls the unchanged
+prediction service. Model version is a SHA-256 fingerprint of the three saved
+artifacts. Generation time comes directly from the service; kickoff comes from
+the API. No timestamps are backdated.
+
+Only after explicitly approving a real database write, run:
+
+```powershell
+.\.venv\Scripts\python.exe -m backend.diagnose_prediction_storage --match-id 560603 --write
+```
+
+This generates a fresh prediction, rechecks the live kickoff/status and existing
+record before insertion, and preserves an existing record on conflict. It then
+compares all stored fields with the generated record and exercises the actual
+FastAPI GET route through ASGI in-process (no running web server required).
+Concurrent inserts are reported separately, without claiming the competing
+record matches the new prediction. If no eligible fixture exists, it does nothing.
+The script does not implement a scheduler or change the service/repository.
