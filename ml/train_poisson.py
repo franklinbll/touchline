@@ -3,9 +3,11 @@
 # IMPORT LIBRARIES
 # ============================================================
 
+import joblib
 import pandas as pd
 import numpy as np
 
+from ml.poisson_utils import calculate_match_probabilities
 from scipy.stats import poisson
 from sklearn.linear_model import PoissonRegressor
 from sklearn.pipeline import Pipeline
@@ -118,6 +120,19 @@ away_goals_model.fit(X_train, y_away_train)
 
 print("\nBoth Poisson models trained successfully!")
 
+# SAVE TRAINED MODELS
+
+from pathlib import Path
+
+model_dir = Path("ml/saved_models")
+model_dir.mkdir(parents=True, exist_ok=True)
+
+joblib.dump(home_goals_model, model_dir / "home_poisson.joblib")
+joblib.dump(away_goals_model, model_dir / "away_poisson.joblib")
+joblib.dump(feature_columns, model_dir / "feature_columns.joblib")
+
+print("Models and feature names saved successfully!")
+
 
 # ============================================================
 # PREDICT EXPECTED GOALS
@@ -141,54 +156,6 @@ for i in range(5):
     print(f"Predicted away goals: {away_expected_goals[i]:.2f}")
     print(f"Actual score: {match['FTHG']}-{match['FTAG']}")
 
-
-
-
-# ============================================================
-# CONVERT EXPECTED GOALS INTO MATCH RESULT PROBABILITIES
-# ============================================================
-
-def calculate_match_probabilities(home_lambda, away_lambda):
-    # Consider scorelines from 0-0 through 10-10.
-    # Higher scores are possible but extremely unlikely.
-    max_goals = 10
-
-    goals = np.arange(max_goals + 1)
-
-    # Calculate the probability of each team scoring
-    # exactly 0, 1, 2, ..., 10 goals.
-    home_goal_probs = poisson.pmf(goals, home_lambda)
-    away_goal_probs = poisson.pmf(goals, away_lambda)
-
-    # Build a matrix of scoreline probabilities.
-    #
-    # Rows represent home goals.
-    # Columns represent away goals.
-    #
-    # We assume the two goal counts are independent.
-    score_probabilities = np.outer(
-        home_goal_probs,
-        away_goal_probs
-    )
-
-    # Below the diagonal: home goals > away goals.
-    home_win_prob = np.tril(score_probabilities, k=-1).sum()
-
-    # Diagonal: home goals == away goals.
-    draw_prob = np.trace(score_probabilities)
-
-    # Above the diagonal: away goals > home goals.
-    away_win_prob = np.triu(score_probabilities, k=1).sum()
-
-    # Normalize to account for the small amount of probability
-    # excluded by limiting each team to 10 goals.
-    total = home_win_prob + draw_prob + away_win_prob
-
-    return (
-        home_win_prob / total,
-        draw_prob / total,
-        away_win_prob / total
-    )
 
 
 # ============================================================

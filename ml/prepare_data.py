@@ -702,27 +702,3 @@ print(df[["HomeElo", "AwayElo"]].isna().sum())
 # Display the updated dataset dimensions.
 print("\nDataset shape with Elo:", df.shape)
 
-# ============================================================
-# ANALYZE BRIER SCORE BY MATCH OUTCOME
-# ============================================================
-
-# Calculate the average squared probability error
-# for each outcome separately.
-#
-# This helps us understand whether our model is better
-# at estimating home wins, draws, or away wins.
-#
-# The three values add up to our multiclass Brier score.
-print("\nBrier score breakdown by outcome:")
-
-for i, outcome in enumerate(classes):
-    # Compare the predicted probability for this outcome
-    # against whether it actually happened (1 or 0).
-    outcome_errors = (
-        val_probabilities[:, i] - actual_results[:, i]
-    ) ** 2
-
-    # Calculate the average squared error across all matches.
-    outcome_brier = outcome_errors.mean()
-
-    print(f"{outcome}: {outcome_brier:.4f}")
