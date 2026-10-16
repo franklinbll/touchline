@@ -9,24 +9,10 @@ import requests
 
 from backend.feature_engineering import FEATURE_COLUMNS, utc
 from backend.historical_data import (
-    CURRENT_SEASON, combine_history, fetch_current_season_snapshot,
+    CURRENT_SEASON, CaptureSession, combine_history, fetch_current_season_snapshot,
     generate_hybrid_features, load_historical_matches, load_team_mapping,
 )
 from ml.elo import update_elo_ratings
-
-
-class CaptureSession:
-    """Retain the schedule from the existing fetcher's single HTTP response."""
-
-    def __init__(self, session):
-        self.session = session
-        self.payload = None
-
-    def get(self, *args, **kwargs):
-        response = self.session.get(*args, **kwargs)
-        response.raise_for_status()
-        self.payload = response.json()
-        return response
 
 
 def run_diagnostic(session, *, now=None, fixture_id: int | None = None) -> dict:

@@ -36,7 +36,7 @@ class PredictionTests(unittest.TestCase):
                 patch("backend.historical_data.datetime", wraps=datetime) as clock:
             clock.now.return_value = OBSERVED
             if models is not None:
-                with patch("backend.diagnose_prediction.load_models", return_value=models):
+                with patch("backend.prediction_service.load_models", return_value=models):
                     return run_prediction(client, now=now or (lambda: OBSERVED)), client
             return run_prediction(client, now=now or (lambda: OBSERVED)), client
 
@@ -108,11 +108,11 @@ class PredictionTests(unittest.TestCase):
 
     def test_saved_columns_and_model_metadata_must_match(self):
         home, away = fake_model(1), fake_model(1)
-        with patch("backend.diagnose_prediction.joblib.load", side_effect=[list(reversed(FEATURE_COLUMNS)), home, away]):
+        with patch("backend.prediction_service.joblib.load", side_effect=[list(reversed(FEATURE_COLUMNS)), home, away]):
             with self.assertRaisesRegex(ValueError, "Saved feature columns"):
                 load_models()
         away.feature_names_in_ = list(reversed(FEATURE_COLUMNS))
-        with patch("backend.diagnose_prediction.joblib.load", side_effect=[list(FEATURE_COLUMNS), home, away]):
+        with patch("backend.prediction_service.joblib.load", side_effect=[list(FEATURE_COLUMNS), home, away]):
             with self.assertRaisesRegex(ValueError, "away model input"):
                 load_models()
 

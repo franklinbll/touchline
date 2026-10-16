@@ -258,8 +258,8 @@ The report includes all ten inputs, expected Everton/Chelsea goals, Home/Draw/Aw
 percentages from the existing `calculate_match_probabilities`, and a sum-to-100 check.
 The utility's existing 0-10 goal grid and normalization are unchanged.
 
-Only fixture 560603 is selected, and its teams must be Everton (62) at home to
-Chelsea (61). Its actual kickoff/status come from the API. There is no fallback to
+The CLI defaults to fixture 560603. Team identities and actual kickoff/status
+come from the API; the shared service also supports other fixture IDs. There is no fallback to
 another fixture. A missing, postponed, started, or finished fixture produces an
 explicit error. Both source observations must precede kickoff, and the diagnostic
 checks the clock again before and after inference. If kickoff passes during the run,
@@ -291,3 +291,60 @@ it does not execute dataset writes or retrain models. Negative tests cover inval
 mapping, missing files/games, duplicate fixtures/IDs, conflicting results, boundaries,
 unknown teams, and availability cutoffs. Manual scripts in `backend/test_*` make live
 calls at import time and are deliberately excluded from offline discovery.
+
+
+## FastAPI prediction endpoint
+
+`GET /predictions/model/{match_id}` uses `prediction_service.predict_fixture`.
+The CLI prediction diagnostic calls the same service. Loading models, validating
+feature order, calculating probabilities, and checking kickoff are shared. The
+feature-only diagnostic retains its independent Elo-continuity check. No feature
+formulas or saved artifacts changed.
+
+From the repository root, with `FOOTBALL_DATA_API_KEY` already in the environment:
+
+```powershell
+.venv/Scripts/python.exe -m uvicorn backend.main:app --reload
+```
+
+If the key exists only in your local `.env`, explicitly load it at startup:
+
+```powershell
+.venv/Scripts/python.exe -m uvicorn backend.main:app --reload --env-file .env
+```
+
+Then, in another PowerShell window (use a currently upcoming fixture ID):
+
+```powershell
+Invoke-RestMethod 'http://127.0.0.1:8000/predictions/model/560603' | ConvertTo-Json
+```
+
+Success returns `fixture_id`, `home_team`, `home_team_id`, `away_team`,
+`away_team_id`, `kickoff` (UTC), `expected_home_goals`, `expected_away_goals`,
+`home_win_probability`, `draw_probability`, and `away_win_probability`.
+Endpoint probabilities are fractions in [0, 1] summing to approximately 1;
+the CLI keeps its percentage report, with generic `home`/`away` expected-goal keys.
+
+| HTTP status | Meaning |
+| --- | --- |
+| 404 | Fixture not found in the configured current PL season |
+| 409 | Kickoff reached/passed, or fixture is not scheduled/timed |
+| 422 | Invalid fixture ID or insufficient five-match form history |
+| 502 | API request failed or current-season response failed validation |
+| 503 | Key not configured, models unavailable/incompatible, invalid local history, or inference validation failed |
+
+Service errors use `detail.code` and `detail.message`; FastAPI's invalid-path errors
+use its standard validation format. Internal exceptions, headers and API bodies
+are not returned. The service checks source observations and wall-clock time before
+inference and again afterward; a prediction crossing kickoff is discarded.
+
+The existing `/predictions/model?match_index=...` historical endpoint remains.
+Its original models now load on demand so missing model files cannot crash app
+startup. `/health`, `/matches`, and `/fixtures` remain available. Each live prediction
+reloads local artifacts/history and retrieves the season once; no storage or caching
+was added. Concurrent requests can consume provider rate limits independently.
+
+Offline request tests invoke the real ASGI application with mocked football-data.org
+responses and models; no live key or additional HTTP client dependency is needed.
+The suite also exercises actual saved models with mock data, historical parity,
+and rejection of predictions when kickoff passes during inference.

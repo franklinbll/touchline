@@ -159,6 +159,20 @@ def normalize_season_snapshot(payload: dict, *, observed_at: datetime,
     return SeasonSnapshot(season, observed, tuple(completed), frozenset(team for pair in pairs for team in pair))
 
 
+class CaptureSession:
+    """Retain the schedule from the existing fetcher's single HTTP response."""
+
+    def __init__(self, session):
+        self.session = session
+        self.payload = None
+
+    def get(self, *args, **kwargs):
+        response = self.session.get(*args, **kwargs)
+        response.raise_for_status()
+        self.payload = response.json()
+        return response
+
+
 def fetch_current_season_snapshot(*, team_ids: Mapping[str, int], session=None) -> SeasonSnapshot:
     """Only call explicitly in deployment. Does not load or read a .env file."""
     import requests
