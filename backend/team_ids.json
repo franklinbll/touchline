@@ -1,0 +1,172 @@
+{
+  "Arsenal": {
+    "id": 57,
+    "status": "verified",
+    "source": "https://www.football-data.org/documentation/quickstart"
+  },
+  "Aston Villa": {
+    "id": 58,
+    "status": "verified",
+    "source": "https://www.football-data.org/documentation/quickstart"
+  },
+  "Bournemouth": {
+    "id": 1044,
+    "status": "verified",
+    "source": "User-confirmed successful authenticated football-data.org API responses: https://api.football-data.org/v4/competitions/PL/teams ; https://api.football-data.org/v4/competitions/ELC/teams ; https://api.football-data.org/v4/teams (per-club endpoint attribution not supplied; no new requests made)."
+  },
+  "Brentford": {
+    "id": 402,
+    "status": "verified",
+    "source": "https://www.football-data.org/documentation/quickstart"
+  },
+  "Brighton": {
+    "id": 397,
+    "status": "verified",
+    "source": "https://www.football-data.org/documentation/quickstart"
+  },
+  "Burnley": {
+    "id": 328,
+    "status": "verified",
+    "source": "https://www.football-data.org/documentation/quickstart"
+  },
+  "Cardiff": {
+    "id": 715,
+    "status": "verified",
+    "source": "User-confirmed successful authenticated football-data.org API responses: https://api.football-data.org/v4/competitions/PL/teams ; https://api.football-data.org/v4/competitions/ELC/teams ; https://api.football-data.org/v4/teams (per-club endpoint attribution not supplied; no new requests made)."
+  },
+  "Chelsea": {
+    "id": 61,
+    "status": "verified",
+    "source": "https://www.football-data.org/documentation/quickstart"
+  },
+  "Crystal Palace": {
+    "id": 354,
+    "status": "verified",
+    "source": "https://www.football-data.org/documentation/quickstart"
+  },
+  "Everton": {
+    "id": 62,
+    "status": "verified",
+    "source": "https://www.football-data.org/documentation/quickstart"
+  },
+  "Fulham": {
+    "id": 63,
+    "status": "verified",
+    "source": "User-confirmed successful authenticated football-data.org API responses: https://api.football-data.org/v4/competitions/PL/teams ; https://api.football-data.org/v4/competitions/ELC/teams ; https://api.football-data.org/v4/teams (per-club endpoint attribution not supplied; no new requests made)."
+  },
+  "Huddersfield": {
+    "id": 394,
+    "status": "verified",
+    "source": "User-confirmed successful authenticated football-data.org API responses: https://api.football-data.org/v4/competitions/PL/teams ; https://api.football-data.org/v4/competitions/ELC/teams ; https://api.football-data.org/v4/teams (per-club endpoint attribution not supplied; no new requests made)."
+  },
+  "Hull": {
+    "id": 322,
+    "status": "verified",
+    "source": "User-confirmed successful authenticated football-data.org API responses: https://api.football-data.org/v4/competitions/PL/teams ; https://api.football-data.org/v4/competitions/ELC/teams ; https://api.football-data.org/v4/teams (per-club endpoint attribution not supplied; no new requests made)."
+  },
+  "Ipswich": {
+    "id": 349,
+    "status": "verified",
+    "source": "User-confirmed successful authenticated football-data.org API responses: https://api.football-data.org/v4/competitions/PL/teams ; https://api.football-data.org/v4/competitions/ELC/teams ; https://api.football-data.org/v4/teams (per-club endpoint attribution not supplied; no new requests made)."
+  },
+  "Leeds": {
+    "id": 341,
+    "status": "verified",
+    "source": "https://www.football-data.org/documentation/quickstart"
+  },
+  "Leicester": {
+    "id": 338,
+    "status": "verified",
+    "source": "https://www.football-data.org/documentation/quickstart"
+  },
+  "Liverpool": {
+    "id": 64,
+    "status": "verified",
+    "source": "https://www.football-data.org/documentation/quickstart"
+  },
+  "Luton": {
+    "id": 389,
+    "status": "verified",
+    "source": "User-confirmed successful authenticated football-data.org API responses: https://api.football-data.org/v4/competitions/PL/teams ; https://api.football-data.org/v4/competitions/ELC/teams ; https://api.football-data.org/v4/teams (per-club endpoint attribution not supplied; no new requests made)."
+  },
+  "Man City": {
+    "id": 65,
+    "status": "verified",
+    "source": "https://www.football-data.org/documentation/quickstart"
+  },
+  "Man United": {
+    "id": 66,
+    "status": "verified",
+    "source": "https://www.football-data.org/documentation/quickstart"
+  },
+  "Middlesbrough": {
+    "id": 343,
+    "status": "verified",
+    "source": "User-confirmed successful authenticated football-data.org API responses: https://api.football-data.org/v4/competitions/PL/teams ; https://api.football-data.org/v4/competitions/ELC/teams ; https://api.football-data.org/v4/teams (per-club endpoint attribution not supplied; no new requests made)."
+  },
+  "Newcastle": {
+    "id": 67,
+    "status": "verified",
+    "source": "https://www.football-data.org/documentation/quickstart"
+  },
+  "Norwich": {
+    "id": 68,
+    "status": "verified",
+    "source": "https://www.football-data.org/documentation/quickstart"
+  },
+  "Nott'm Forest": {
+    "id": 351,
+    "status": "verified",
+    "source": "User-confirmed successful authenticated football-data.org API responses: https://api.football-data.org/v4/competitions/PL/teams ; https://api.football-data.org/v4/competitions/ELC/teams ; https://api.football-data.org/v4/teams (per-club endpoint attribution not supplied; no new requests made)."
+  },
+  "Sheffield United": {
+    "id": 356,
+    "status": "verified",
+    "source": "User-confirmed successful authenticated football-data.org API responses: https://api.football-data.org/v4/competitions/PL/teams ; https://api.football-data.org/v4/competitions/ELC/teams ; https://api.football-data.org/v4/teams (per-club endpoint attribution not supplied; no new requests made)."
+  },
+  "Southampton": {
+    "id": 340,
+    "status": "verified",
+    "source": "https://www.football-data.org/documentation/quickstart"
+  },
+  "Stoke": {
+    "id": 70,
+    "status": "verified",
+    "source": "User-confirmed successful authenticated football-data.org API responses: https://api.football-data.org/v4/competitions/PL/teams ; https://api.football-data.org/v4/competitions/ELC/teams ; https://api.football-data.org/v4/teams (per-club endpoint attribution not supplied; no new requests made)."
+  },
+  "Sunderland": {
+    "id": 71,
+    "status": "verified",
+    "source": "User-confirmed successful authenticated football-data.org API responses: https://api.football-data.org/v4/competitions/PL/teams ; https://api.football-data.org/v4/competitions/ELC/teams ; https://api.football-data.org/v4/teams (per-club endpoint attribution not supplied; no new requests made)."
+  },
+  "Swansea": {
+    "id": 72,
+    "status": "verified",
+    "source": "User-confirmed successful authenticated football-data.org API responses: https://api.football-data.org/v4/competitions/PL/teams ; https://api.football-data.org/v4/competitions/ELC/teams ; https://api.football-data.org/v4/teams (per-club endpoint attribution not supplied; no new requests made)."
+  },
+  "Tottenham": {
+    "id": 73,
+    "status": "verified",
+    "source": "https://www.football-data.org/documentation/quickstart"
+  },
+  "Watford": {
+    "id": 346,
+    "status": "verified",
+    "source": "https://www.football-data.org/documentation/quickstart"
+  },
+  "West Brom": {
+    "id": 74,
+    "status": "verified",
+    "source": "User-confirmed successful authenticated football-data.org API responses: https://api.football-data.org/v4/competitions/PL/teams ; https://api.football-data.org/v4/competitions/ELC/teams ; https://api.football-data.org/v4/teams (per-club endpoint attribution not supplied; no new requests made)."
+  },
+  "West Ham": {
+    "id": 563,
+    "status": "verified",
+    "source": "https://www.football-data.org/documentation/quickstart"
+  },
+  "Wolves": {
+    "id": 76,
+    "status": "verified",
+    "source": "https://www.football-data.org/documentation/quickstart"
+  }
+}
