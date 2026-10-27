@@ -2,6 +2,12 @@
 
 # Hybrid Premier League feature engineering
 
+## Current matchweek worker (2026-10-27)
+
+See [matchweek implementation and Coventry investigation](MATCHWEEK.md) for the current release rules. `backend.generation` freezes one validated archive/API snapshot per run, rebuilds the unchanged ten features and Elo at an actual observation-aware cutoff, and calls the saved Poisson models. No retraining or missing-value imputation occurs. The live dry-run validated 380 scheduled fixtures, 80 completed current-season results and nine of ten upcoming predictions. Coventry has only four prior PL home results, while the original training helper requires five and training drops incomplete rows; that fixture remains unavailable.
+
+The following older implementation notes retain their historical context. Their earlier statements about live validation and endpoint inference are superseded by the current README and matchweek guide. The checksum-verified CSV archive now supports clean-clone restoration.
+
 ## Status
 
 The CSV-to-feature and current-season integration code is implemented and tested

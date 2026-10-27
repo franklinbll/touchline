@@ -49,5 +49,30 @@ await reject('SELECT * FROM model_predictions')
 await reject('SELECT * FROM fixtures')
 await reject(insert,[u,4,60,20,20,'H'])
 await db.exec('RESET ROLE')
+// Additive provenance migration preserves every existing model row.
+await db.exec(await readFile(new URL('../migrations/002_prediction_provenance.sql',import.meta.url),'utf8'))
+assert.deepEqual((await db.query('SELECT * FROM model_predictions')).rows,before);checks++
+assert.equal((await db.query('SELECT * FROM prediction_provenance')).rows.length,0);checks++
+const provenance=`INSERT INTO prediction_provenance
+  SELECT match_id,generated_at-interval '1 second',generated_at-interval '2 seconds',generated_at,$1,'{}','previous_round_complete'
+  FROM model_predictions WHERE match_id=$2`
+await db.query(provenance,['a'.repeat(64),1]);checks++
+await reject("UPDATE prediction_provenance SET release_reason='changed' WHERE match_id=1")
+await reject('DELETE FROM prediction_provenance WHERE match_id=1')
+await reject('TRUNCATE prediction_provenance')
+await reject(provenance,['a'.repeat(64),1])
+// A failed metadata insert rolls back the associated prediction too.
+await db.exec('BEGIN')
+await db.exec("INSERT INTO model_predictions SELECT 2,home_win_probability,draw_probability,away_win_probability,home_expected_goals,away_expected_goals,model_version,generated_at,kickoff_at FROM model_predictions WHERE match_id=1")
+await reject(provenance,['bad-checksum',2])
+await db.exec('ROLLBACK')
+assert.equal((await db.query('SELECT * FROM model_predictions WHERE match_id=2')).rows.length,0);checks++
+await reject("INSERT INTO prediction_provenance VALUES(2,now(),now()+interval '1 second',now(),'"+'a'.repeat(64)+"','{}','invalid chronology')")
+for(const role of ['anon','authenticated']){
+  await db.exec(`SET ROLE ${role}`)
+  await reject('SELECT * FROM prediction_provenance')
+  await reject(provenance,['a'.repeat(64),1])
+  await db.exec('RESET ROLE')
+}
 await db.close()
 console.log(`${checks} isolated PostgreSQL migration/constraint/RLS checks passed. No live database accessed.`)

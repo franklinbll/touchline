@@ -30,8 +30,23 @@ def fetch_snapshot(session, season=CURRENT_SEASON):
     response = session.get(URL, headers={'X-Auth-Token': key}, params={'season': season}, timeout=20)
     response.raise_for_status()
     payload = response.json()
-    normalize_season_snapshot(payload, observed_at=datetime.now(timezone.utc), team_ids=load_team_mapping(), season=season)
+    observed = datetime.now(timezone.utc)
+    normalize_season_snapshot(payload, observed_at=observed, team_ids=load_team_mapping(), season=season)
+    payload['_observed_at'] = observed.isoformat()
     return payload
+
+
+def read_schedule_context():
+    """Read first-observed matchweeks and evidence of exceptional schedule moves."""
+    with get_connection() as connection:
+        connection.read_only = True
+        with connection.cursor(row_factory=dict_row) as q:
+            q.execute('''SELECT f.match_id,f.original_matchweek,f.kickoff_at,f.status,
+                         EXISTS(SELECT 1 FROM public.fixture_changes c WHERE c.match_id=f.match_id
+                         AND (c.old_status='POSTPONED' OR c.new_status='POSTPONED'
+                              OR c.new_kickoff-c.old_kickoff >= interval '7 days')) AS deferred
+                         FROM public.fixtures f''')
+            return {row['match_id']:row for row in q.fetchall()}
 
 
 def fixture_record(match):

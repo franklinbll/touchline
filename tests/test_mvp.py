@@ -141,9 +141,17 @@ class BatchTests(unittest.TestCase):
     def setUp(self):
         self.fixtures=[dict(id=i,status='TIMED',utcDate=(NOW+timedelta(hours=2)).isoformat()) for i in (1,2,3)]
         self.report={'prediction':{'probabilities_percent':{'home_win':50,'draw':25,'away_win':25},'expected_goals':{'home':1.5,'away':1}},'prediction_generated_at_utc':NOW.isoformat(),'selected_fixture':{'kickoff_utc':self.fixtures[0]['utcDate']}}
-        self.patches=[]
-        for name,value in [('fetch_snapshot',{'matches':self.fixtures}),('model_version','version'),('get_prediction',None),('predict_fixture',self.report),('insert_prediction',True)]:
+        self.report['features']={}
+        self.generation=Mock(cutoff=NOW,observed_at=NOW-timedelta(seconds=1),snapshot_sha256='a'*64)
+        self.generation.predict.return_value=self.report
+        self.predict_fixture=self.generation.predict
+        decisions={f['id']:{'match_id':f['id'],'matchweek':9,'eligible':True,'reason':'previous_round_complete'} for f in self.fixtures}
+        values=[('fetch_snapshot',{'matches':self.fixtures}),('model_version','version'),('get_prediction',None),
+                ('prepare_generation',self.generation),('publish_prediction',True),('require_provenance_schema',None),
+                ('sync_snapshot',{}),('read_schedule_context',{}),('select_eligibility',decisions),('results_fingerprint','same')]
+        for name,value in values:
             p=patch('backend.batch.'+name,return_value=value);setattr(self,name,p.start());self.addCleanup(p.stop)
+        self.insert_prediction=self.publish_prediction
 
     def test_all_missing_not_only_first(self):
         r=run_batch(Mock(),write=True,now=lambda:NOW)

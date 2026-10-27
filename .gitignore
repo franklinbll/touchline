@@ -11,6 +11,7 @@ node_modules/
 frontend/dist/
 *.tsbuildinfo
 .pytest_cache/
+batch-report.json
 
 # Data
 data/raw/

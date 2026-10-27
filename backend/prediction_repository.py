@@ -41,12 +41,11 @@ def get_prediction(match_id: int) -> dict | None:
         raise PredictionStorageError("Prediction storage is unavailable") from None
 
 
-def insert_prediction(record: dict) -> bool:
-    """Insert once; return False on conflict. Caller supplies model version/time.
+def validate_prediction(record: dict) -> None:
+    """Validate immutable publication fields. Caller supplies model version/time.
 
     Probabilities are fractions, not percentages. Timestamps must be aware
     datetimes and generated_at must reflect actual pre-kickoff inference time.
-    The connection context commits on success and rolls back on failure.
     """
     if set(record) != set(COLUMNS):
         raise ValueError("Prediction fields must exactly match the storage schema")
@@ -67,6 +66,11 @@ def insert_prediction(record: dict) -> bool:
             raise ValueError("Prediction timestamps must be timezone-aware datetimes")
     if record["generated_at"] >= record["kickoff_at"]:
         raise ValueError("Prediction must have been generated before kickoff")
+
+
+def insert_prediction(record: dict) -> bool:
+    """Legacy trusted CLI insert; preserve the original row on conflicts."""
+    validate_prediction(record)
     try:
         with get_connection() as connection:
             with connection.cursor() as cursor:
@@ -74,3 +78,53 @@ def insert_prediction(record: dict) -> bool:
                 return cursor.fetchone() is not None
     except (psycopg.Error, DatabaseConfigurationError, ValueError):
         raise PredictionStorageError("Prediction storage is unavailable") from None
+
+
+def require_provenance_schema():
+    """Fail before syncing/writing if the separately approved migration is absent."""
+    try:
+        with get_connection() as connection:
+            connection.read_only = True
+            with connection.cursor() as cursor:
+                cursor.execute("SELECT to_regclass('public.prediction_provenance')")
+                if cursor.fetchone()[0] is None:
+                    raise PredictionStorageError('Migration 002 is required before publication')
+    except (psycopg.Error, DatabaseConfigurationError):
+        raise PredictionStorageError('Prediction storage is unavailable') from None
+
+
+def publish_prediction(record: dict, provenance: dict) -> bool:
+    """Atomic insert-only publication: both rows commit, or neither does."""
+    from psycopg.types.json import Jsonb
+    from backend.feature_engineering import FEATURE_COLUMNS
+    import re
+    validate_prediction(record)
+    keys = {'data_cutoff_at','snapshot_observed_at','snapshot_sha256','features','release_reason'}
+    if set(provenance) != keys:
+        raise ValueError('Invalid provenance fields')
+    for key in ('data_cutoff_at','snapshot_observed_at'):
+        if not isinstance(provenance[key],datetime) or provenance[key].utcoffset() is None:
+            raise ValueError('Provenance timestamps must be aware')
+    if not provenance['snapshot_observed_at'] < provenance['data_cutoff_at'] <= record['generated_at']:
+        raise ValueError('Invalid cutoff chronology')
+    if not re.fullmatch('[0-9a-f]{64}',provenance['snapshot_sha256']):
+        raise ValueError('Invalid snapshot hash')
+    features = provenance['features']
+    if list(features) != list(FEATURE_COLUMNS) or any(type(v) not in (float,int) or not math.isfinite(v) for v in features.values()):
+        raise ValueError('Invalid provenance features')
+    if not isinstance(provenance['release_reason'],str) or not provenance['release_reason'].strip():
+        raise ValueError('Release reason required')
+    try:
+        with get_connection() as connection:
+            with connection.cursor() as cursor:
+                cursor.execute(INSERT_SQL,tuple(record[key] for key in COLUMNS))
+                if cursor.fetchone() is None:
+                    return False
+                cursor.execute('''INSERT INTO public.prediction_provenance
+                    (match_id,data_cutoff_at,snapshot_observed_at,generated_at,snapshot_sha256,features,release_reason)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s)''',
+                    (record['match_id'],provenance['data_cutoff_at'],provenance['snapshot_observed_at'],
+                     record['generated_at'],provenance['snapshot_sha256'],Jsonb(features),provenance['release_reason']))
+                return True
+    except (psycopg.Error,DatabaseConfigurationError,ValueError):
+        raise PredictionStorageError('Publication failed; safe to retry') from None

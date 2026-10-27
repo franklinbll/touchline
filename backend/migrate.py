@@ -21,11 +21,23 @@ def main():
                 model_table, ledger = q.fetchone()
                 if model_table is None:
                     raise ValueError('Existing model_predictions table required')
+                q.execute("SELECT to_regclass('public.user_predictions')")
+                user_table = q.fetchone()[0]
+                if args.apply:
+                    q.execute('SELECT pg_advisory_xact_lock(72261027)')
+                    # Hold writes briefly so the before/after comparisons cannot race submissions.
+                    q.execute('LOCK TABLE public.model_predictions IN SHARE MODE')
+                    if user_table:
+                        q.execute('LOCK TABLE public.user_predictions IN SHARE MODE')
                 q.execute('SELECT * FROM public.model_predictions ORDER BY match_id')
                 before = q.fetchall()
                 print(f'Existing model predictions: {len(before)}; values will be preserved.')
+                users_before = None
+                if user_table:
+                    q.execute('SELECT * FROM public.user_predictions ORDER BY user_id,match_id')
+                    users_before = q.fetchall()
+                    print(f'Existing user predictions: {len(users_before)}; values will be preserved.')
                 if args.apply:
-                    q.execute('SELECT pg_advisory_xact_lock(72261027)')
                     q.execute('CREATE TABLE IF NOT EXISTS public.schema_migrations (name text PRIMARY KEY, sha256 text NOT NULL, applied_at timestamptz NOT NULL DEFAULT now())')
                     q.execute('ALTER TABLE public.schema_migrations ENABLE ROW LEVEL SECURITY')
                     q.execute('REVOKE ALL ON public.schema_migrations FROM anon, authenticated')
@@ -50,6 +62,11 @@ def main():
                 if q.fetchall() != before:
                     raise ValueError('Prediction preservation check failed; rolling back')
                 print('Prediction preservation check passed.')
+                if users_before is not None:
+                    q.execute('SELECT * FROM public.user_predictions ORDER BY user_id,match_id')
+                    if q.fetchall() != users_before:
+                        raise ValueError('User prediction preservation check failed; rolling back')
+                    print('User prediction preservation check passed.')
         return 0
     except Exception:
         print('Migration check/apply failed; transaction rolled back. Check schema and permissions. Credentials suppressed.')

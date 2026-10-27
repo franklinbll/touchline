@@ -1,0 +1,66 @@
+name: Publish matchweek predictions
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 'Inspect eligibility without database writes'
+        type: boolean
+        default: true
+permissions:
+  contents: read
+concurrency:
+  group: production-matchweek-predictions
+  cancel-in-progress: false
+jobs:
+  publish:
+    # Manual verification remains available while scheduled publication is disabled.
+    if: >-
+      github.ref == format('refs/heads/{0}', github.event.repository.default_branch) &&
+      (github.event_name == 'workflow_dispatch' || vars.PREDICTIONS_SCHEDULE_ENABLED == 'true')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+      - run: python -m pip install -r requirements.txt
+      - run: python -B -m backend.history_archive --restore
+      - run: python -B -m backend.check_assets
+      - name: Synchronize and publish (or preview)
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          FOOTBALL_DATA_API_KEY: ${{ secrets.FOOTBALL_DATA_API_KEY }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        shell: python
+        run: |
+          import os, subprocess, sys
+          if not all(os.environ.get(k) for k in ('DATABASE_URL','FOOTBALL_DATA_API_KEY')):
+              print('Required Actions secrets are missing; no writes attempted.')
+              sys.exit(1)
+          mode = '--dry-run' if os.environ['DRY_RUN'] == 'true' else '--write'
+          sys.exit(subprocess.call([sys.executable,'-B','-m','backend.batch',mode,'--report','batch-report.json']))
+      - name: Run summary
+        if: always()
+        shell: python
+        run: |
+          import json, os
+          from pathlib import Path
+          report = Path('batch-report.json')
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a') as out:
+              if not report.exists():
+                  out.write('Worker did not start or no report was produced. Check setup/secrets.\n')
+              else:
+                  data=json.loads(report.read_text())
+                  out.write('## Matchweek publication\n\n')
+                  out.write('```json\n'+json.dumps({k:v for k,v in data.items() if k!='blocked'},indent=2)+'\n```\n')
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: prediction-run-${{ github.run_id }}-${{ github.run_attempt }}
+          path: batch-report.json
+          if-no-files-found: ignore
+          retention-days: 14

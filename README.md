@@ -9,7 +9,7 @@ Local React/TypeScript/Vite + FastAPI application using Supabase Auth/PostgreSQL
 - Validated Home/Draw/Away percentages and official winner. Tied maxima require explicit selection.
 - Edit before kickoff while hidden. Revealing locks an existing prediction; viewing first forfeits submission. Unavailable models do not change user state.
 - Server/database deadline enforcement and serialized submit/reveal transactions. Rescheduling preserves the earliest recorded deadline rather than reopening a locked prediction.
-- Manual fixture/result synchronization; idempotent batch generation with dry-run.
+- Matchweek-based fixture/result synchronization and individual immutable publication, with a GitHub Actions scheduler and read-only dry-run.
 - Season/match performance calculated from current results, so corrected results recalculate automatically. Comparisons use the same completed submitted matches and exclude forfeits.
 - Responsive Home, Performance, Competitions and Profile sections. **Competitions are not implemented**; the tab explains this without fake controls or standings.
 
@@ -21,6 +21,7 @@ Use Python 3.12 and Node.js 22.13 or newer compatible with the frontend lockfile
 python -m venv .venv   # only if there is no existing virtual environment
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
 .\.venv\Scripts\python.exe -m pip check
+.\.venv\Scripts\python.exe -B -m backend.history_archive --restore
 .\.venv\Scripts\python.exe -B -m backend.check_assets
 cd frontend
 npm.cmd ci
@@ -29,7 +30,7 @@ cd ..
 
 `requirements.txt` is UTF-8 and includes Requests. `frontend/package-lock.json` pins the frontend dependencies. `assets-manifest.json` records SHA-256 hashes for eleven raw seasons, one processed CSV and six saved model files. The asset check never trains or modifies them.
 
-A fresh clone must restore the exact `data/raw`, `data/processed` and `ml/saved_models` copies from a trusted project backup/artifact source. Data remain Git-ignored. The small saved models are not ignored, but were already untracked when this work began. Never retrain just to satisfy a hash check, or load untrusted joblib files.
+A fresh clone restores the twelve exact CSV files from `runtime-assets/history.zip` with the command above. The archive checksum and each manifest hash must match before extraction; differing local files are never overwritten. Extracted data remain Git-ignored. The six saved models are tracked directly. Never retrain to satisfy a hash check or load untrusted joblib files.
 
 ## Configuration
 
@@ -38,7 +39,7 @@ Keep the existing root `.env`; add missing entries using `.env.example` as docum
 | Variable | Use |
 | --- | --- |
 | `DATABASE_URL` | Backend PostgreSQL only; retain required TLS options |
-| `FOOTBALL_DATA_API_KEY` | Local fixture and batch commands only |
+| `FOOTBALL_DATA_API_KEY` | Backend fixture/batch commands and scheduled worker |
 | `SUPABASE_URL` | HTTPS URL of the same project as the database |
 | `SUPABASE_PUBLISHABLE_KEY` | Public browser-safe Supabase key |
 | `SUPABASE_ANON_KEY` | Optional alternative legacy public anon key |
@@ -49,7 +50,7 @@ Supabase Authentication → URL Configuration must allow `http://localhost:5173`
 
 ## Migration — approval required before live application
 
-Review `migrations/001_mvp.sql` and `MVP_STATUS.md`. Inspect without applying:
+Migrations `001_mvp.sql` and `002_prediction_provenance.sql` are applied. Migration 002 was approved and applied on October 27, 2026, with all five model and two user-prediction records verified unchanged before commit. Automatic publication is not yet activated. See the [activation guide](backend/MATCHWEEK.md). Inspect without applying:
 
 ```powershell
 .\.venv\Scripts\python.exe -B -m backend.migrate
@@ -61,7 +62,7 @@ Review `migrations/001_mvp.sql` and `MVP_STATUS.md`. Inspect without applying:
 .\.venv\Scripts\python.exe -B -m backend.migrate --apply
 ```
 
-This adds fixtures, schedule history, user predictions, indexes, RLS, locking/immutability triggers and a migration ledger. It never updates/deletes existing model rows. The runner uses an advisory lock, migration checksums and before/after prediction comparison in one transaction; failures roll back. Applied migrations cannot silently change.
+Migration 002 adds immutable provenance for new predictions only. It does not backfill invented cutoffs or update existing model rows. The runner uses an advisory lock, migration checksums and before/after prediction comparison in one transaction; failures roll back. Applied migrations cannot silently change.
 
 Browser roles cannot directly mutate application tables or access model rows. Their only direct state read is their own prediction under RLS. The existing privileged backend database credential stays server-only; use a dedicated least-privilege application/worker role before deployment.
 
@@ -93,11 +94,11 @@ Terminal 3, after migration:
 
 Fixture sync makes one season request and upserts fixtures/results transactionally. It preserves original matchweek and earliest deadline, records schedule changes, and never changes model predictions. Run before testing and after schedule/results updates.
 
-The worker processes **all** scheduled/timed fixtures in `(now, now + 24 hours]`, skipping existing predictions without stopping the batch. It shares one generation snapshot and uses one final schedule refresh before writes. Each insert uses conflict-do-nothing. Missing history produces `unavailable`, not fabricated probabilities. Uncertain commits can be retried safely. There is no browser worker/sync endpoint.
+The worker releases future scheduled/timed fixtures once the previous matchweek's normal fixtures are actually finished. It synchronizes current results, freezes the validated history, rebuilds the unchanged features/Elo, and uses the saved Poisson models without retraining. Published predictions are skipped. Each missing fixture is independent; missing history produces `unavailable`. Prediction and provenance insert atomically with conflict-do-nothing. A final provider refresh checks results, kickoff and eligibility before publication. There is no browser worker/sync endpoint.
 
-No eligible fixtures is a valid result. On October 27, 2026 the next matches are October 31: new models cannot be revealed until the 24-hour window opens and the worker runs. Existing October 17 predictions can be revealed in matchweek 7, but retroactive user submissions remain forbidden.
+The October 27, 2026 read-only verification found all ten matchweek 9 fixtures eligible and **nine feature-complete**. Coventry–Sunderland remains unavailable: training requires five prior PL home results and Coventry has four. Nothing was published during verification. See [investigation and release rules](backend/MATCHWEEK.md).
 
-Later, Windows Task Scheduler can invoke the absolute Python executable with `-B -m backend.batch --write` every 10–15 minutes and repository root as **Start in**. Schedule fixture sync separately, e.g. every 30 minutes and after matches. Avoid overlap to conserve provider requests. Inspect exit codes/summaries. Do not schedule the old single-fixture diagnostic as a batch worker.
+`.github/workflows/predictions.yml` runs every 15 minutes in UTC on the default branch, with non-overlapping execution and manual dry-run dispatch. It requires Actions secrets `DATABASE_URL` and `FOOTBALL_DATA_API_KEY`, the committed archive/models, and separately approved migration 002. Scheduled publication is disabled unless repository Actions variable `PREDICTIONS_SCHEDULE_ENABLED` is `true`; keep it `false` until a successful GitHub dry run. It is not activated by these local edits. Postponements and exceptional 48-hour fallback rules are documented in the [activation guide](backend/MATCHWEEK.md). Do not schedule the old single-fixture diagnostic.
 
 ## Complete user journey
 
@@ -142,4 +143,4 @@ All `/api` routes except config require bearer authentication. Final-result perf
 
 ## Remaining work
 
-Competitions, password recovery UI, deployment automation, multi-season ML rollover, dedicated database roles and persisted feature provenance. Promoted teams can remain unavailable until form windows fill. Deadlines/status depend on the latest manual sync; no continuous worker is required or automatically started.
+Configure/activate GitHub Actions as documented; migration 002 is already applied. Competitions, password recovery UI, application hosting, multi-season ML rollover and dedicated database roles remain separate work. Promoted teams can remain unavailable until form windows fill. Status/results update when the scheduled worker runs; scheduler/provider delays remain possible.

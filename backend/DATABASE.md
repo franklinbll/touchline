@@ -2,6 +2,12 @@
 
 # PostgreSQL connectivity
 
+## Current publication schema (2026-10-27)
+
+The additive `002_prediction_provenance.sql` was approved and applied to live Supabase on October 27, 2026. All five model and two user-prediction records were verified unchanged before commit; post-commit schema, trigger, RLS and ledger checks passed. No new predictions were published. Migration 001 is unchanged. `publish_prediction(record, provenance)` atomically inserts an immutable model row and its private provenance. Conflict-do-nothing preserves the original model row and never invents metadata for legacy predictions. Metadata stores the actual cutoff, source observation time, generation time, snapshot hash, feature values and release reason. Database triggers forbid changing/deleting/truncating metadata; RLS/revoked grants prevent direct browser access.
+
+`backend.batch --dry-run` performs no writes. `--write` requires the new table before any fixture synchronization, refreshes results, and publishes each eligible missing fixture independently. Use the [matchweek guide](MATCHWEEK.md) for activation and read-only verification SQL. The older single-fixture diagnostic below retains its legacy 24-hour selection and is not the scheduled publication path. Older endpoint descriptions below are superseded by the authenticated reveal contract in the root README.
+
 Psycopg 3 synchronous connections match the existing backend. Use
 `with get_connection() as connection:` from `backend.database` to close the
 connection on exit and commit on success or roll back on failure.
