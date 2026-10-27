@@ -1,25 +1,14 @@
-from fastapi import FastAPI, HTTPException, Path as PathParameter
-from backend.prediction_repository import PredictionStorageError, get_prediction
+from fastapi import FastAPI, HTTPException, Depends, Query, Path as PathParameter
+from backend.auth import current_user
+from backend.api import router
+from backend import workflows
 import pandas as pd
 from pathlib import Path
 
-import joblib
-
-from ml.poisson_utils import calculate_match_probabilities
-
-import os
-import requests
-from dotenv import load_dotenv
-
 
 # Create our FastAPI application
-app = FastAPI()
-
-MODEL_DIR = Path(__file__).resolve().parent.parent / "ml" / "saved_models"
-
-# Load the legacy models only when their endpoint is called, so absent artifacts
-# do not prevent FastAPI from starting and returning a useful HTTP error.
-
+app = FastAPI(title="Premier League Predictor")
+app.include_router(router)
 
 @app.get("/health")
 def health_check():
@@ -33,7 +22,7 @@ DATA_PATH = (
 
 
 @app.get("/matches")
-def get_matches(team: str, limit: int = 5):
+def get_matches(team: str, limit: int = Query(5, ge=1, le=100)):
     df = pd.read_csv(DATA_PATH)
 
     matches = df[
@@ -49,129 +38,15 @@ def get_matches(team: str, limit: int = 5):
 
 @app.get("/predictions/model")
 def get_model_prediction(match_index: int = 0):
-    try:
-        home_model = joblib.load(MODEL_DIR / "home_poisson.joblib")
-        away_model = joblib.load(MODEL_DIR / "away_poisson.joblib")
-        feature_columns = joblib.load(MODEL_DIR / "feature_columns.joblib")
-    except Exception:
-        raise HTTPException(status_code=503, detail="Legacy prediction models unavailable") from None
-    df = pd.read_csv(DATA_PATH)
+    raise HTTPException(410, "Historical inference is available through the local ML evaluation CLI only")
 
-    clean_df = df.dropna(subset=feature_columns)
-
-    if match_index < 0 or match_index >= len(clean_df):
-        raise HTTPException(
-            status_code=404,
-            detail="Match not found"
-        )
-
-    match = clean_df.iloc[match_index]
-
-    X = pd.DataFrame([match[feature_columns]])
-
-    home_goals = home_model.predict(X)[0]
-    away_goals = away_model.predict(X)[0]
-
-    home_prob, draw_prob, away_prob = calculate_match_probabilities(
-        home_goals,
-        away_goals
-    )
-
-    return {
-        "home_team": match["HomeTeam"],
-        "away_team": match["AwayTeam"],
-        "expected_home_goals": float(home_goals),
-        "expected_away_goals": float(away_goals),
-        "home_win_probability": float(home_prob),
-        "draw_probability": float(draw_prob),
-        "away_win_probability": float(away_prob)
-    }
 
 @app.get("/predictions/model/{match_id}")
-def get_live_model_prediction(match_id: int = PathParameter(gt=0, le=9223372036854775807)):
-    try:
-        prediction = get_prediction(match_id)
-    except PredictionStorageError:
-        raise HTTPException(status_code=503, detail={
-            "code": "prediction_storage_unavailable", "message": "Prediction storage is unavailable"
-        }) from None
-    if prediction is None:
-        raise HTTPException(status_code=404, detail={
-            "code": "prediction_not_available", "message": "A stored prediction is not yet available for this fixture"
-        })
-    return prediction
+def get_live_model_prediction(match_id: int = PathParameter(gt=0, le=9223372036854775807), user=Depends(current_user)):
+    return workflows.read_model(user["id"], match_id)
 
 
 @app.get("/fixtures")
-def get_fixtures():
-    load_dotenv()
-
-    api_key = os.getenv("FOOTBALL_DATA_API_KEY")
-
-    if not api_key:
-        raise HTTPException(
-            status_code=500,
-            detail="Football API key is not configured"
-        )
-
-    headers = {"X-Auth-Token": api_key}
-
-    try:
-        # First request: find the current matchweek
-        competition_url = (
-            "https://api.football-data.org/v4/competitions/PL"
-        )
-
-        competition_response = requests.get(
-            competition_url,
-            headers=headers,
-            timeout=15
-        )
-        competition_response.raise_for_status()
-
-        competition_data = competition_response.json()
-
-        current_matchweek = (
-            competition_data["currentSeason"]["currentMatchday"]
-        )
-
-        if current_matchweek is None:
-            raise HTTPException(
-                status_code=503,
-                detail="Current matchweek is unavailable"
-            )
-
-        # Second request: retrieve matches for that matchweek
-        matches_url = (
-            "https://api.football-data.org/v4/competitions/PL/matches"
-        )
-
-        matches_response = requests.get(
-            matches_url,
-            headers=headers,
-            params={"matchday": current_matchweek},
-            timeout=15
-        )
-        matches_response.raise_for_status()
-
-    except requests.RequestException:
-        raise HTTPException(
-            status_code=502,
-            detail="Could not retrieve Premier League fixtures"
-        )
-
-    data = matches_response.json()
-
-    fixtures = []
-
-    for match in data["matches"]:
-        fixtures.append({
-            "id": match["id"],
-            "matchweek": match["matchday"],
-            "kickoff": match["utcDate"],
-            "home_team": match["homeTeam"]["name"],
-            "away_team": match["awayTeam"]["name"],
-            "status": match["status"]
-        })
-
-    return fixtures
+def get_fixtures(user=Depends(current_user)):
+    from backend.historical_data import CURRENT_SEASON
+    return workflows.list_fixtures(user["id"], CURRENT_SEASON)

@@ -1,3 +1,5 @@
+> MVP update (2026-10-27): See [current README](../README.md) for the supported API and commands. The historical implementation notes below describe earlier stages. Match-ID model HTTP reads now require Supabase authentication and prior user reveal; generation uses `backend.batch`. The legacy index-based HTTP inference route is retired.
+
 # Hybrid Premier League feature engineering
 
 ## Status

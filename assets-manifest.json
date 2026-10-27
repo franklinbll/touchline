@@ -1,0 +1,20 @@
+{
+  "data/processed/premier_league_matches.csv": "dc6394670fd4c14cdee28ad0ea1be9670026ce582b0bf6852e743d2039ef3846",
+  "data/raw/2015-2016.csv": "bd3502a18c38a1597fd9af62e2366b4015006d3528dd4d18b311bd6237bbc085",
+  "data/raw/2016-2017.csv": "9625a7652b5f98fbd3e2e4d378c851fc246693f3343e34a72428d5b6e864d3e0",
+  "data/raw/2017-2018.csv": "4f3389365ef3f7ac966764ed8ba67cf3b79f5aebed18dd224099c4b2c98bc67b",
+  "data/raw/2018-2019.csv": "7c096b3c2ecd54c6993d22eeea73450c2bde11e3457238b226b8f43c62dfc35e",
+  "data/raw/2019-2020.csv": "100037618b94f94057400bb02bf6bac4ef74ddaa58cde4b38370839c39caee61",
+  "data/raw/2020-2021.csv": "5afe63f69401457b8354eaacee24f9a3e520b3c3af6329564a9783e20d789c62",
+  "data/raw/2021-2022.csv": "335afcbabeb2939fa10ab39ba3e8215072d0b577cb8d0705c1e44c56e934e703",
+  "data/raw/2022-2023.csv": "8442792d3b614c94ea3cf381bd2736805889cc1713169035368fff19c3d02380",
+  "data/raw/2023-2024.csv": "b2e057b0ed959f198b0f63d2391c01239f3608e6de5db68edab3f88e04d07ff3",
+  "data/raw/2024-2025.csv": "d0c8ce4a96d886cf60cf101f570f4a3893844226f91c7bd769eb568c49edbfa4",
+  "data/raw/2025-2026.csv": "3e3a8352f9ada6789c508d6ca184424421fed56a30400904a4a327c583407e62",
+  "ml/saved_models/away_poisson.joblib": "065ec779ac5e4cf1f7deca688e8829ba8889523cb78f787f5debc881f7e7efb6",
+  "ml/saved_models/away_poisson_simple.joblib": "1e60b48e96881f035a5385a8bc927963479f12079df0f0603659d8e704d57244",
+  "ml/saved_models/feature_columns.joblib": "58b59e2393b2257aeef20c6296810b38fbe436afbc2d198ca046303394ae1903",
+  "ml/saved_models/feature_columns_simple.joblib": "e435905ca9561b662fd0f962c5262c9757203b78ea1b7bd55a6a0ec67409ad57",
+  "ml/saved_models/home_poisson.joblib": "6cf10e09eb3ca4de4f32bf910ac51ee89d3def60afe408b221cd061fedf7b078",
+  "ml/saved_models/home_poisson_simple.joblib": "11a8a81273ef2e8b1bca18387bf51556559034cbf2387687c61d25c49e36f953"
+}

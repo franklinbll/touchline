@@ -70,25 +70,11 @@ def model_version():
 
 
 async def endpoint_prediction(match_id):
-    """Exercise the actual ASGI GET route without requiring a running server."""
-    from backend.main import app
-    messages = []
-
-    async def receive():
-        return {"type": "http.request", "body": b"", "more_body": False}
-
-    async def send(message):
-        messages.append(message)
-
-    path = f"/predictions/model/{match_id}"
-    await app({"type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1",
-               "method": "GET", "scheme": "http", "path": path, "raw_path": path.encode(),
-               "query_string": b"", "root_path": "", "headers": [],
-               "server": ("diagnostic", 80), "client": ("diagnostic", 1)}, receive, send)
-    status = next(m["status"] for m in messages if m["type"] == "http.response.start")
-    if status != 200:
-        raise ValueError("Stored prediction endpoint did not return 200")
-    return json.loads(b"".join(m.get("body", b"") for m in messages if m["type"] == "http.response.body"))
+    """Trusted local diagnostic read; HTTP access now requires a user's reveal state."""
+    record = get_prediction(match_id)
+    if record is None:
+        raise ValueError("Stored prediction missing")
+    return json.loads(json.dumps(record, default=str))
 
 
 def verify_saved(match_id, expected):
