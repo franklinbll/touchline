@@ -4,7 +4,7 @@
 
 ## Current publication schema (2026-10-27)
 
-The additive `002_prediction_provenance.sql` was approved and applied to live Supabase on October 27, 2026. All five model and two user-prediction records were verified unchanged before commit; post-commit schema, trigger, RLS and ledger checks passed. No new predictions were published. Migration 001 is unchanged. `publish_prediction(record, provenance)` atomically inserts an immutable model row and its private provenance. Conflict-do-nothing preserves the original model row and never invents metadata for legacy predictions. Metadata stores the actual cutoff, source observation time, generation time, snapshot hash, feature values and release reason. Database triggers forbid changing/deleting/truncating metadata; RLS/revoked grants prevent direct browser access.
+The additive `002_prediction_provenance.sql` was approved and applied to live Supabase on October 27, 2026. All five model and two user-prediction records were verified unchanged before commit; post-commit schema, trigger, RLS and ledger checks passed. No new predictions were published during that migration. Nine predictions were subsequently published with provenance; see [current publication status](MATCHWEEK.md). Migration 001 is unchanged. `publish_prediction(record, provenance)` atomically inserts an immutable model row and its private provenance. Conflict-do-nothing preserves the original model row and never invents metadata for legacy predictions. Metadata stores the actual cutoff, source observation time, generation time, snapshot hash, feature values and release reason. Database triggers forbid changing/deleting/truncating metadata; RLS/revoked grants prevent direct browser access.
 
 `backend.batch --dry-run` performs no writes. `--write` requires the new table before any fixture synchronization, refreshes results, and publishes each eligible missing fixture independently. Use the [matchweek guide](MATCHWEEK.md) for activation and read-only verification SQL. The older single-fixture diagnostic below retains its legacy 24-hour selection and is not the scheduled publication path. Older endpoint descriptions below are superseded by the authenticated reveal contract in the root README.
 
@@ -113,3 +113,53 @@ FastAPI GET route through ASGI in-process (no running web server required).
 Concurrent inserts are reported separately, without claiming the competing
 record matches the new prediction. If no eligible fixture exists, it does nothing.
 The script does not implement a scheduler or change the service/repository.
+
+## Local configuration and authentication
+
+Keep the existing root `.env`; add missing entries using `.env.example` as documentation. Do not replace existing credentials with blanks.
+
+| Variable | Use |
+| --- | --- |
+| `DATABASE_URL` | Backend PostgreSQL only; retain required TLS options |
+| `FOOTBALL_DATA_API_KEY` | Backend fixture/batch commands and scheduled worker |
+| `SUPABASE_URL` | HTTPS URL of the same project as the database |
+| `SUPABASE_PUBLISHABLE_KEY` | Public browser-safe Supabase key |
+| `SUPABASE_ANON_KEY` | Optional alternative legacy public anon key |
+
+Never use a service-role/secret key as the public key. `/api/config` returns only the project URL/public key; no database or football credentials reach the browser. FastAPI verifies access tokens with Supabase `/auth/v1/user`, never trusting client-supplied IDs or locally decoded JWT claims. See [Supabase JWT guidance](https://supabase.com/docs/guides/auth/jwts).
+
+Supabase Authentication → URL Configuration must allow `http://localhost:5173` and `http://127.0.0.1:5173`, with one as Site URL. Email confirmation is supported. Use the same hostname consistently so browser session storage is shared.
+
+## Migration commands and preservation safeguards
+
+Migrations `001_mvp.sql` and `002_prediction_provenance.sql` are applied. Migration 002 was approved and applied on October 27, 2026, with all five model and two user-prediction records verified unchanged before commit. Automatic publication is not yet activated. See the [activation guide](MATCHWEEK.md). Inspect without applying:
+
+```powershell
+.\.venv\Scripts\python.exe -B -m backend.migrate
+```
+
+**Only after explicit approval:**
+
+```powershell
+.\.venv\Scripts\python.exe -B -m backend.migrate --apply
+```
+
+Migration 002 adds immutable provenance for new predictions only. It does not backfill invented cutoffs or update existing model rows. The runner uses an advisory lock, migration checksums and before/after prediction comparison in one transaction; failures roll back. Applied migrations cannot silently change.
+
+Browser roles cannot directly mutate application tables or access model rows. Their only direct state read is their own prediction under RLS. The existing privileged backend database credential stays server-only; use a dedicated least-privilege application/worker role before deployment.
+
+For a new database, the runner expects the existing `model_predictions` base table; migration 001 does not create it. Inspect the prerequisites above before applying migrations. The current project database is already initialized. A fresh clone alone is not a complete database bootstrap.
+
+## Supported application API
+
+- `GET /health`: process health only.
+- `GET /api/config`: public Auth configuration.
+- `GET /api/me`: verified identity.
+- `GET /api/fixtures?matchweek=9&season=2026`: fixtures and current user's state, never hidden model probabilities.
+- `PUT /api/fixtures/{id}/prediction`: `{home, draw, away, official_pick?}` in percentages; unknown fields/user IDs rejected.
+- `POST /api/fixtures/{id}/reveal`: transactional lock/forfeit and model fractions.
+- `GET /api/fixtures/{id}/model`: only after this user's reveal.
+- `GET /api/performance?season=2026`: finished submitted matches and scores.
+- Legacy `/predictions/model/{id}` uses the same authentication/reveal guard. Historical `/predictions/model` returns 410; use the local ML evaluation CLI. `/matches` remains bounded historical results.
+
+All `/api` routes except config require bearer authentication. Final-result performance metrics are explicitly permitted after completion without revealing pre-match probabilities. Model ties use Home → Draw → Away priority. Missing-model matches are excluded from paired comparisons; overall user totals remain separate.

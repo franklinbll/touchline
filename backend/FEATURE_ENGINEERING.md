@@ -356,3 +356,22 @@ Offline request tests invoke the real ASGI application with mocked football-data
 responses and models; no live key or additional HTTP client dependency is needed.
 The suite also exercises actual saved models with mock data, historical parity,
 and rejection of predictions when kickoff passes during inference.
+
+## Restoring and verifying local assets
+
+Use Python 3.12 and Node.js 22.13 or newer compatible with the frontend lockfile.
+
+```powershell
+python -m venv .venv   # only if there is no existing virtual environment
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip check
+.\.venv\Scripts\python.exe -B -m backend.history_archive --restore
+.\.venv\Scripts\python.exe -B -m backend.check_assets
+cd frontend
+npm.cmd ci
+cd ..
+```
+
+`requirements.txt` is UTF-8 and includes Requests. `frontend/package-lock.json` pins the frontend dependencies. `assets-manifest.json` records SHA-256 hashes for eleven raw seasons, one processed CSV and six saved model files. The asset check never trains or modifies them.
+
+A fresh clone restores the twelve exact CSV files from `runtime-assets/history.zip` with the command above. The archive checksum and each manifest hash must match before extraction; differing local files are never overwritten. Extracted data remain Git-ignored. The six saved models are tracked directly. Never retrain to satisfy a hash check or load untrusted joblib files.

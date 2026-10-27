@@ -1,146 +1,95 @@
-# Touchline — Premier League Predictor
+# Touchline
 
-Local React/TypeScript/Vite + FastAPI application using Supabase Auth/PostgreSQL and the existing Poisson models. Target season: **2026–27**. No model retraining is needed.
+**Make your Premier League predictions, then compare them with a statistical model.**
 
-## Implemented
+Touchline is a full-stack football prediction app that gives fans a structured way to test their judgment. Users assign probabilities to a home win, draw and away win, then track how those predictions perform against actual results and a Poisson model.
 
-- Email/password signup, confirmation, login, persistent/refreshing sessions and logout.
-- Database-backed fixtures by matchweek and local date, with persistent user status.
-- Validated Home/Draw/Away percentages and official winner. Tied maxima require explicit selection.
-- Edit before kickoff while hidden. Revealing locks an existing prediction; viewing first forfeits submission. Unavailable models do not change user state.
-- Server/database deadline enforcement and serialized submit/reveal transactions. Rescheduling preserves the earliest recorded deadline rather than reopening a locked prediction.
-- Matchweek-based fixture/result synchronization and individual immutable publication, with a GitHub Actions scheduler and read-only dry-run.
-- Season/match performance calculated from current results, so corrected results recalculate automatically. Comparisons use the same completed submitted matches and exclude forfeits.
-- Responsive Home, Performance, Competitions and Profile sections. **Competitions are not implemented**; the tab explains this without fake controls or standings.
+The current MVP targets the **2026–27 Premier League season**. It runs locally with Supabase-backed authentication and storage; there is no publicly hosted app yet.
 
-## Windows setup — PowerShell from repository root
+## The experience
 
-Use Python 3.12 and Node.js 22.13 or newer compatible with the frontend lockfile.
+- **Browse by matchweek:** see upcoming fixtures in your local time and track which matches you have predicted.
+- **Make a prediction:** enter Home/Draw/Away probabilities totaling 100% and select an official outcome. Edit until kickoff, unless you reveal the model first.
+- **Compare fairly:** revealing the model locks your prediction. Viewing it before submitting forfeits your entry for that match, preventing hindsight-based comparisons.
+- **Track performance:** review outcome accuracy and Brier scores, which measure how closely your probabilities match results. Model comparisons use the same completed matches you predicted.
+- **Keep your progress:** email/password authentication and persistent predictions let you return across sessions.
 
-```powershell
-python -m venv .venv   # only if there is no existing virtual environment
-.\.venv\Scripts\python.exe -m pip install -r requirements.txt
-.\.venv\Scripts\python.exe -m pip check
-.\.venv\Scripts\python.exe -B -m backend.history_archive --restore
-.\.venv\Scripts\python.exe -B -m backend.check_assets
-cd frontend
-npm.cmd ci
-cd ..
-```
+Published model predictions never change. When the model lacks enough history, the app shows it as unavailable instead of inventing an estimate.
 
-`requirements.txt` is UTF-8 and includes Requests. `frontend/package-lock.json` pins the frontend dependencies. `assets-manifest.json` records SHA-256 hashes for eleven raw seasons, one processed CSV and six saved model files. The asset check never trains or modifies them.
+## Stack and architecture
 
-A fresh clone restores the twelve exact CSV files from `runtime-assets/history.zip` with the command above. The archive checksum and each manifest hash must match before extraction; differing local files are never overwritten. Extracted data remain Git-ignored. The six saved models are tracked directly. Never retrain to satisfy a hash check or load untrusted joblib files.
-
-## Configuration
-
-Keep the existing root `.env`; add missing entries using `.env.example` as documentation. Do not replace existing credentials with blanks.
-
-| Variable | Use |
+| Layer | Technology and role |
 | --- | --- |
-| `DATABASE_URL` | Backend PostgreSQL only; retain required TLS options |
-| `FOOTBALL_DATA_API_KEY` | Backend fixture/batch commands and scheduled worker |
-| `SUPABASE_URL` | HTTPS URL of the same project as the database |
-| `SUPABASE_PUBLISHABLE_KEY` | Public browser-safe Supabase key |
-| `SUPABASE_ANON_KEY` | Optional alternative legacy public anon key |
+| Frontend | React, TypeScript and Vite for the responsive interface |
+| Backend | Python and FastAPI for authenticated APIs and prediction rules |
+| Authentication and storage | Supabase Auth and PostgreSQL |
+| Modeling | pandas, scikit-learn and SciPy for features and Poisson inference |
+| Automation and verification | GitHub Actions, Python tests and isolated PostgreSQL tests with PGlite |
 
-Never use a service-role/secret key as the public key. `/api/config` returns only the project URL/public key; no database or football credentials reach the browser. FastAPI verifies access tokens with Supabase `/auth/v1/user`, never trusting client-supplied IDs or locally decoded JWT claims. See [Supabase JWT guidance](https://supabase.com/docs/guides/auth/jwts).
+The frontend calls FastAPI, which verifies Supabase sessions and enforces submission and reveal rules. PostgreSQL stores fixtures, user entries and immutable model predictions, with database constraints and triggers reinforcing the API rules. A separate Python worker retrieves football-data.org results and publishes predictions; browser requests do not run model inference.
 
-Supabase Authentication → URL Configuration must allow `http://localhost:5173` and `http://127.0.0.1:5173`, with one as Site URL. Email confirmation is supported. Use the same hostname consistently so browser session storage is shared.
+## How the model works
 
-## Migration — approval required before live application
+Two trained Poisson regression models estimate the goals expected from the home and away teams. Their inputs summarize recent Premier League form, home/away performance, goals scored and conceded, and Elo ratings.
 
-Migrations `001_mvp.sql` and `002_prediction_provenance.sql` are applied. Migration 002 was approved and applied on October 27, 2026, with all five model and two user-prediction records verified unchanged before commit. Automatic publication is not yet activated. See the [activation guide](backend/MATCHWEEK.md). Inspect without applying:
+The expected goals produce a distribution of possible scorelines, which is combined into Home/Draw/Away probabilities. Features use eleven historical seasons plus eligible completed current-season matches, with chronological calculations to avoid future-result leakage.
 
-```powershell
-.\.venv\Scripts\python.exe -B -m backend.migrate
-```
+Normal operation refreshes results and recalculates features—it **does not retrain the models**. Required five-match windows must be complete, so some promoted teams may initially have no prediction. These are statistical estimates, not guaranteed outcomes or a claim of superior forecasting accuracy.
 
-**Only after explicit approval:**
+## Matchweek prediction pipeline
 
-```powershell
-.\.venv\Scripts\python.exe -B -m backend.migrate --apply
-```
+1. Fetch and validate the latest fixtures and completed results.
+2. Release the next matchweek when the previous round's normally scheduled fixtures have finished.
+3. Rebuild features at a recorded data cutoff and generate each missing eligible prediction independently.
+4. Recheck results and kickoff status, then save the prediction and its provenance together.
 
-Migration 002 adds immutable provenance for new predictions only. It does not backfill invented cutoffs or update existing model rows. The runner uses an advisory lock, migration checksums and before/after prediction comparison in one transaction; failures roll back. Applied migrations cannot silently change.
+The worker handles postponements, missed runs and a documented 48-hour fallback for exceptional scheduling situations. It skips published predictions and never generates a prediction after kickoff.
 
-Browser roles cannot directly mutate application tables or access model rows. Their only direct state read is their own prediction under RLS. The existing privileged backend database credential stays server-only; use a dedicated least-privilege application/worker role before deployment.
+**Automatic scheduling is enabled.** The workflow is deployed to GitHub with its required secrets configured and `PREDICTIONS_SCHEDULE_ENABLED=true`. GitHub Actions checks for eligible predictions approximately every 15 minutes; manual runs default to dry-run.
+
+A successful manual GitHub Actions dry run reported nine already-stored predictions, one unavailable fixture and zero new publications. This validates the dry-run path; successful scheduled production execution has not yet been verified here. See the [pipeline and operations guide](backend/MATCHWEEK.md).
 
 ## Run locally
 
-Terminal 1, repository root:
+Requirements: **Python 3.12**, **Node.js 22.13+**, a configured Supabase project and a football-data.org API key. The commands below use Windows PowerShell.
 
-```powershell
-.\.venv\Scripts\python.exe -B -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
-```
+1. Create a root `.env` using [`.env.example`](.env.example) as a template, keeping existing values if already configured. Follow the [database and authentication setup](backend/DATABASE.md#local-configuration-and-authentication) for credentials, redirect URLs and database prerequisites. The current project database is initialized; a new database needs the documented base schema and migrations.
+2. Install dependencies and restore the verified historical data:
 
-Terminal 2:
+   ```powershell
+   python -m venv .venv
+   .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+   .\.venv\Scripts\python.exe -B -m backend.history_archive --restore
+   .\.venv\Scripts\python.exe -B -m backend.check_assets
+   npm.cmd --prefix frontend ci
+   ```
 
-```powershell
-cd frontend
-npm.cmd run dev
-```
+3. Start the backend from the repository root:
 
-Open **http://localhost:5173** or the printed 127.0.0.1 URL. Vite proxies `/api` to FastAPI; no cross-origin configuration is needed locally. Backend docs: http://127.0.0.1:8000/docs.
+   ```powershell
+   .\.venv\Scripts\python.exe -B -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+   ```
 
-Terminal 3, after migration:
+4. In another terminal, start the frontend:
 
-```powershell
-.\.venv\Scripts\python.exe -B -m backend.fixtures --dry-run
-.\.venv\Scripts\python.exe -B -m backend.fixtures
-.\.venv\Scripts\python.exe -B -m backend.batch --dry-run
-.\.venv\Scripts\python.exe -B -m backend.batch --write
-```
+   ```powershell
+   npm.cmd --prefix frontend run dev
+   ```
 
-Fixture sync makes one season request and upserts fixtures/results transactionally. It preserves original matchweek and earliest deadline, records schedule changes, and never changes model predictions. Run before testing and after schedule/results updates.
+Open [localhost:5173](http://localhost:5173). Vite forwards `/api` requests to FastAPI; interactive API documentation is available at [localhost:8000/docs](http://localhost:8000/docs). Fixtures and model availability depend on the configured database and worker; see the [sync and debugging commands](backend/MATCHWEEK.md#local-debugging-and-verification).
 
-The worker releases future scheduled/timed fixtures once the previous matchweek's normal fixtures are actually finished. It synchronizes current results, freezes the validated history, rebuilds the unchanged features/Elo, and uses the saved Poisson models without retraining. Published predictions are skipped. Each missing fixture is independent; missing history produces `unavailable`. Prediction and provenance insert atomically with conflict-do-nothing. A final provider refresh checks results, kickoff and eligibility before publication. There is no browser worker/sync endpoint.
+## Engineering documentation
 
-The October 27, 2026 read-only verification found all ten matchweek 9 fixtures eligible and **nine feature-complete**. Coventry–Sunderland remains unavailable: training requires five prior PL home results and Coventry has four. Nothing was published during verification. See [investigation and release rules](backend/MATCHWEEK.md).
+- [Database, authentication and API reference](backend/DATABASE.md) — configuration, migrations, permissions and reveal rules.
+- [Feature engineering and model inputs](backend/FEATURE_ENGINEERING.md) — data validation, Elo, rolling windows and asset restoration.
+- [Matchweek pipeline and operations](backend/MATCHWEEK.md) — eligibility, postponements, provenance, GitHub setup and verification.
+- [MVP implementation and testing](MVP_STATUS.md) — implementation history, acceptance checklist and regression commands.
 
-`.github/workflows/predictions.yml` runs every 15 minutes in UTC on the default branch, with non-overlapping execution and manual dry-run dispatch. It requires Actions secrets `DATABASE_URL` and `FOOTBALL_DATA_API_KEY`, the committed archive/models, and separately approved migration 002. Scheduled publication is disabled unless repository Actions variable `PREDICTIONS_SCHEDULE_ENABLED` is `true`; keep it `false` until a successful GitHub dry run. It is not activated by these local edits. Postponements and exceptional 48-hour fallback rules are documented in the [activation guide](backend/MATCHWEEK.md). Do not schedule the old single-fixture diagnostic.
+## Limitations and next steps
 
-## Complete user journey
-
-1. Apply the approved migration, synchronize fixtures, and start both servers.
-2. Sign up, confirm the email, and sign in.
-3. Select a future scheduled/timed fixture. Save 50/25/25; refresh to verify persistence.
-4. Edit to 45/10/45. A tie without an official winner is rejected. Choose Home or Away and save.
-5. Once a stored model is available, select See model prediction and confirm the permanent-lock warning. Model probabilities appear and editing disappears.
-6. Refresh: the model remains revealed and the prediction stays locked.
-7. Reveal first on another fixture with a model: status becomes forfeited, and submission is impossible.
-8. At kickoff, all submissions/edits close. After result sync, Performance shows completed predictions and same-match model comparisons.
-9. Repeat the worker: existing predictions retain their values/version/timestamps.
-
-Do not alter production fixture dates or backdate predictions for testing. Use isolated tests. New users have no historical performance until their own submitted matches finish; five existing model rows do not create retroactive user predictions.
-
-## Safe tests
-
-```powershell
-.\.venv\Scripts\python.exe -B -m unittest discover -s tests -v
-.\.venv\Scripts\python.exe -B -m backend.check_assets
-cd frontend
-npm.cmd run test:database
-npm.cmd run build
-cd ..
-```
-
-Python tests mock external services and database writes. SQL tests use in-memory PGlite PostgreSQL with synthetic users/fixtures, never `.env` or Supabase. Six existing endpoint tests were updated for the intentionally secured contract; other original tests remain.
-
-## API
-
-- `GET /health`: process health only.
-- `GET /api/config`: public Auth configuration.
-- `GET /api/me`: verified identity.
-- `GET /api/fixtures?matchweek=9&season=2026`: fixtures and current user's state, never hidden model probabilities.
-- `PUT /api/fixtures/{id}/prediction`: `{home, draw, away, official_pick?}` in percentages; unknown fields/user IDs rejected.
-- `POST /api/fixtures/{id}/reveal`: transactional lock/forfeit and model fractions.
-- `GET /api/fixtures/{id}/model`: only after this user's reveal.
-- `GET /api/performance?season=2026`: finished submitted matches and scores.
-- Legacy `/predictions/model/{id}` uses the same authentication/reveal guard. Historical `/predictions/model` returns 410; use the local ML evaluation CLI. `/matches` remains bounded historical results.
-
-All `/api` routes except config require bearer authentication. Final-result performance metrics are explicitly permitted after completion without revealing pre-match probabilities. Model ties use Home → Draw → Away priority. Missing-model matches are excluded from paired comparisons; overall user totals remain separate.
-
-## Remaining work
-
-Configure/activate GitHub Actions as documented; migration 002 is already applied. Competitions, password recovery UI, application hosting, multi-season ML rollover and dedicated database roles remain separate work. Promoted teams can remain unavailable until form windows fill. Status/results update when the scheduled worker runs; scheduler/provider delays remain possible.
+- **Competitions are not implemented.** The interface contains a placeholder, not working leagues or leaderboards.
+- **Public hosting is not implemented.** Application deployment and dedicated database roles remain future work.
+- Automation is configured and enabled; the next operational check is to verify a scheduled production run in GitHub Actions.
+- Limited Premier League history can prevent predictions; missing inputs are not imputed.
+- Fixture freshness depends on the data provider and worker runs; schedule changes and delayed results can delay publication.
+- Password recovery UI and support for rolling into future seasons remain planned work.

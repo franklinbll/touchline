@@ -1,6 +1,8 @@
 # Matchweek publication and activation
 
-Implemented October 27, 2026. Migration 002 was approved and applied at 20:50 UTC that day using the migration runner. All five model predictions and two user-prediction records were compared field-for-field before commit and preserved. Post-commit checks confirmed seven required columns, five validated constraints, both enabled immutability triggers, RLS, browser privilege restrictions and the matching ledger checksum. The provenance table is empty. Three new migration-runner tests passed, including rollback on changed model/user records. No changes have been committed/pushed and no scheduled production run has been activated. The verification section below records the earlier pre-migration dry run.
+Status last verified October 27, 2026: migration 002 is applied; nine Matchweek 9 predictions and their provenance records were published successfully. The five original model predictions and two user-prediction records were preserved, giving 14 stored model predictions in total. Coventry–Sunderland remains unavailable because its required home-form window is incomplete.
+
+The implementation was committed and pushed to `main` as `d97c22e`. Both GitHub Actions workflows are available, and `PREDICTIONS_SCHEDULE_ENABLED` was verified as `false`. Scheduled publication remains disabled pending the first successful GitHub dry run and explicit activation. Historical verification results below describe their respective stages, not the current database state.
 
 ## Coventry investigation
 
@@ -36,7 +38,7 @@ Migration `002_prediction_provenance.sql` adds a private RLS-protected table sto
 ## GitHub Actions setup
 
 1. **Completed:** migration 002 was explicitly approved and applied to live Supabase. `python -B -m backend.migrate` inspects the ledger without applying changes. The runner now checks both existing model and user predictions before committing, holding brief write-blocking locks during preservation checks.
-2. Review/commit/push these changes to the repository's default branch when ready. Include both workflows, `runtime-assets/history.zip`, `history.sha256`, the existing manifest and tracked saved models. Do not include `.env` or credentials. This implementation did not commit or push anything.
+2. Review/commit/push these changes to the repository's default branch when ready. Include both workflows, `runtime-assets/history.zip`, `history.sha256`, the existing manifest and tracked saved models. Do not include `.env` or credentials. The current implementation is already on `main`; these packaging requirements also apply to future changes.
 3. Configure repository Actions secrets `DATABASE_URL` (with TLS and connectivity from GitHub-hosted runners) and `FOOTBALL_DATA_API_KEY`. No Supabase public Auth key or service-role API key is needed by this worker. Use a server-side database credential with required fixture/history reads/writes and prediction/provenance SELECT/INSERT rights; keep it out of the frontend.
 4. Enable Actions. The verification workflow restores/checks assets, runs Python/isolated database tests and builds the frontend without production credentials. Create repository Actions variable `PREDICTIONS_SCHEDULE_ENABLED=false` before activation. Scheduled publication is skipped unless its value is `true`; manual dispatch remains available on the default branch.
 5. Dispatch **Publish matchweek predictions** with `dry_run=true` first. Inspect the Actions summary/artifact. After successful setup and the GitHub dry run, change `PREDICTIONS_SCHEDULE_ENABLED` to `true` to enable the next scheduled publication. Set it back to `false` to stop future scheduled jobs (an already-running job must be canceled separately). Manual dispatch with `dry_run=false` is an explicit publication and remains available while scheduling is disabled. The manual default is dry-run.
@@ -75,6 +77,19 @@ Use the relevant matchweek when debugging later rounds. Repeat the worker: prior
 
 ## Verification on October 27, 2026
 
-Live read-only dry-run at 17:17 UTC: all ten upcoming matchweek 9 fixtures eligible; **9 would insert, 1 unavailable**. Fixture 560625 (Coventry–Sunderland) lacks only `HomeLast5HomePoints`. All nine probability totals equal 100% within floating-point precision. No live migration or publication was performed.
+Live read-only dry-run at 17:17 UTC: all ten upcoming matchweek 9 fixtures eligible; **9 would insert, 1 unavailable**. Fixture 560625 (Coventry–Sunderland) lacks only `HomeLast5HomePoints`. All nine probability totals equal 100% within floating-point precision. No live migration or publication was performed during that dry run; the approved migration and publication were completed afterward.
 
-128 Python tests passed, including original training-feature/Elo parity and new release/cutoff/partial-publication/archive tests. 35 isolated PostgreSQL checks passed, covering both migrations, preservation, immutability, RLS and metadata-failure rollback. The frontend production build passed and both workflow YAML files parsed successfully. All 18 original historical/model assets match their existing hashes. A final read-only check confirmed the original five prediction IDs remain and the provenance table is absent. The GitHub-hosted workflow itself still needs its first configured run.
+128 Python tests passed, including original training-feature/Elo parity and new release/cutoff/partial-publication/archive tests. 35 isolated PostgreSQL checks passed, covering both migrations, preservation, immutability, RLS and metadata-failure rollback. The frontend production build passed and both workflow YAML files parsed successfully. All 18 original historical/model assets match their existing hashes. At that pre-migration stage, a read-only check confirmed the original five prediction IDs remained and the provenance table was absent. Later migration-runner tests added three passing checks for preservation and rollback. The GitHub-hosted workflow itself still needs its first configured run.
+
+
+## Fixture synchronization commands
+
+From the repository root with the backend environment installed:
+
+```powershell
+.\.venv\Scripts\python.exe -B -m backend.fixtures --dry-run
+# Writes fixture/status/result updates; use only with the intended database:
+.\.venv\Scripts\python.exe -B -m backend.fixtures
+```
+
+Fixture sync makes one season request and upserts fixtures/results transactionally. It preserves the original matchweek and earliest deadline, records schedule changes, and never changes published model predictions. The batch worker already synchronizes fixtures in write mode; a separate scheduled sync is unnecessary. No worker or synchronization endpoint is exposed to the browser.

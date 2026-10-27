@@ -1,6 +1,8 @@
 # MVP implementation and migration review
 
-## Live database migration: APPLIED — October 27, 2026
+These are historical notes for the initial MVP. For the current publication status and scheduler setup, see the [matchweek guide](backend/MATCHWEEK.md). The acceptance checklist and regression commands below remain useful for local verification.
+
+## Live database migration: APPLIED â€” October 27, 2026
 
 The user explicitly approved the migration and fixture sync. `backend.migrate --apply` succeeded and its before/after comparison confirmed all five original model predictions were unchanged. The subsequent fixture sync stored 380 real fixtures.
 
@@ -57,3 +59,33 @@ The user added Auth configuration to their ignored `.env`; no credentials were w
 380 fixtures (80 FINISHED), matchweek 9 with ten open fixtures. Migration ledger contains `001_mvp.sql`. Both model immutability triggers are active. Original IDs remain 560602, 560603, 560607, 560610, 560611. Empty-account fixture/performance queries succeeded in a read-only transaction. Live unauthenticated model retrieval and submission/reveal calls returned 401; retired historical inference returned 410. Frontend and proxy returned 200. Login/signup screens rendered in the browser.
 
 No fixture currently falls within 24 hours, so the live batch dry-run correctly reported zero eligible fixtures. Actual new model insertion/reveal and signup email completion remain unverified with a real account; offline workflow and isolated SQL tests cover those behaviors. Concurrent workflows were tested with two threads and a transactional database test double, not multiple live PostgreSQL connections.
+
+
+## Manual acceptance checklist
+
+The checklist below uses the configured project database. Obtain approval before migrations or production publication; use isolated tests for mutation scenarios.
+
+1. Apply the approved migration, synchronize fixtures, and start both servers.
+2. Sign up, confirm the email, and sign in.
+3. Select a future scheduled/timed fixture. Save 50/25/25; refresh to verify persistence.
+4. Edit to 45/10/45. A tie without an official winner is rejected. Choose Home or Away and save.
+5. Once a stored model is available, select See model prediction and confirm the permanent-lock warning. Model probabilities appear and editing disappears.
+6. Refresh: the model remains revealed and the prediction stays locked.
+7. Reveal first on another fixture with a model: status becomes forfeited, and submission is impossible.
+8. At kickoff, all submissions/edits close. After result sync, Performance shows completed predictions and same-match model comparisons.
+9. Repeat the worker: existing predictions retain their values/version/timestamps.
+
+Do not alter production fixture dates or backdate predictions for testing. Use isolated tests. New users have no historical performance until their own submitted matches finish; existing model rows do not create retroactive user predictions.
+
+## Local regression commands
+
+```powershell
+.\.venv\Scripts\python.exe -B -m unittest discover -s tests -v
+.\.venv\Scripts\python.exe -B -m backend.check_assets
+cd frontend
+npm.cmd run test:database
+npm.cmd run build
+cd ..
+```
+
+Python tests mock external services and database writes. SQL tests use in-memory PGlite PostgreSQL with synthetic users/fixtures, never `.env` or Supabase. Six existing endpoint tests were updated for the intentionally secured contract; other original tests remain.
