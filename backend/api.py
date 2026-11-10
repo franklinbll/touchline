@@ -1,3 +1,4 @@
+from backend.profiles import ProfileUpdate, read_profile, save_profile
 from fastapi import APIRouter, Depends, Path, Query
 from backend.auth import current_user, public_config
 from backend.domain import UserPrediction
@@ -40,3 +41,12 @@ def model(match_id: int = Path(gt=0,le=9223372036854775807), user=Depends(curren
 @router.get('/performance')
 def performance(user=Depends(current_user), season: int = Query(CURRENT_SEASON,ge=2015,le=2100)):
     return workflows.performance(user['id'],season)
+
+@router.get('/profile')
+def profile(user=Depends(current_user)):
+    return read_profile(user['id'])
+
+
+@router.put('/profile')
+def update_profile(body: ProfileUpdate, user=Depends(current_user)):
+    return save_profile(user['id'], body)
