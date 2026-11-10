@@ -39,3 +39,10 @@ def state_for(fixture, prediction, now):
     if now >= fixture["lock_at"] or fixture["status"] not in ("TIMED", "SCHEDULED"):
         return "locked" if prediction and prediction.get("official_pick") else "missed"
     return "predicted" if prediction and prediction.get("official_pick") else "open"
+
+
+def has_final_result(fixture):
+    """Use the synchronized final status and scores, never elapsed kickoff time."""
+    return (fixture['status'] == 'FINISHED'
+            and fixture.get('home_goals') is not None
+            and fixture.get('away_goals') is not None)

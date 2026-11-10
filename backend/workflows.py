@@ -4,7 +4,7 @@ import psycopg
 from psycopg.rows import dict_row
 from fastapi import HTTPException
 from backend.database import get_connection, DatabaseConfigurationError
-from backend.domain import state_for, brier, outcome, OUTCOMES
+from backend.domain import state_for, brier, outcome, OUTCOMES, has_final_result
 from backend.prediction_repository import COLUMNS
 
 
@@ -53,6 +53,9 @@ def reveal(user_id, match_id):
         model = q.fetchone()
         if model is None:
             raise HTTPException(404, 'Model not available yet; your prediction state has not changed')
+        # A stale client's reveal request after completion is also read-only.
+        if has_final_result(fixture):
+            return model
         if not prediction or not prediction.get('revealed_at'):
             q.execute('''INSERT INTO public.user_predictions(user_id,match_id,revealed_at) VALUES (%s,%s,clock_timestamp())
                          ON CONFLICT(user_id,match_id) DO UPDATE SET revealed_at=clock_timestamp()''', (user_id,match_id))
@@ -61,9 +64,11 @@ def reveal(user_id, match_id):
 
 def read_model(user_id, match_id):
     with transaction() as q:
-        q.execute('SELECT revealed_at FROM public.user_predictions WHERE user_id=%s AND match_id=%s', (user_id,match_id))
+        q.execute('''SELECT f.status,f.home_goals,f.away_goals,p.revealed_at
+                     FROM public.fixtures f LEFT JOIN public.user_predictions p
+                     ON p.match_id=f.match_id AND p.user_id=%s WHERE f.match_id=%s''', (user_id,match_id))
         state = q.fetchone()
-        if not state or state['revealed_at'] is None:
+        if not state or (not has_final_result(state) and state['revealed_at'] is None):
             raise HTTPException(403, 'Reveal the model first; this locks or forfeits your prediction')
         q.execute('SELECT ' + ','.join(COLUMNS) + ' FROM public.model_predictions WHERE match_id=%s', (match_id,))
         model = q.fetchone()
@@ -99,7 +104,7 @@ def score_rows(rows):
     history = []
     for row in rows:
         actual = outcome(row['home_goals'], row['away_goals'])
-        entry = {key: row[key] for key in ('match_id','home_team','away_team','kickoff_at','home_goals','away_goals','official_pick')}
+        entry = {key: row[key] for key in ('match_id','matchweek','home_team','away_team','kickoff_at','home_goals','away_goals','official_pick')}
         entry.update(actual=actual, user_correct=row['official_pick'] == actual,
                      user_brier=brier([row[k]/100 for k in ('home','draw','away')], actual), model_correct=None, model_brier=None)
         if row['home_win_probability'] is not None:
@@ -120,7 +125,7 @@ def score_rows(rows):
 
 def performance(user_id, season):
     with transaction() as q:
-        q.execute('''SELECT f.match_id,f.home_team,f.away_team,f.kickoff_at,f.home_goals,f.away_goals,
+        q.execute('''SELECT f.match_id,f.matchweek,f.home_team,f.away_team,f.kickoff_at,f.home_goals,f.away_goals,
                      p.home,p.draw,p.away,p.official_pick,m.home_win_probability,m.draw_probability,m.away_win_probability
                      FROM public.user_predictions p JOIN public.fixtures f USING(match_id)
                      LEFT JOIN public.model_predictions m USING(match_id)

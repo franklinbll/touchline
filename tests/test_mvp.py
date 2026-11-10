@@ -127,7 +127,7 @@ class WorkflowTests(unittest.TestCase):
         self.assertIn('FOR UPDATE',sql[0]);self.assertIn('clock_timestamp()',sql[-1])
 
     def test_paired_performance_and_corrected_result(self):
-        row=dict(match_id=1,home_team='Home',away_team='Away',kickoff_at=NOW,home_goals=1,away_goals=0,official_pick='H',home=60,draw=20,away=20,home_win_probability=.5,draw_probability=.3,away_win_probability=.2)
+        row=dict(match_id=1,matchweek=9,home_team='Home',away_team='Away',kickoff_at=NOW,home_goals=1,away_goals=0,official_pick='H',home=60,draw=20,away=20,home_win_probability=.5,draw_probability=.3,away_win_probability=.2)
         missing=dict(row,match_id=2,home_win_probability=None)
         result=workflows.score_rows([row,missing])
         self.assertEqual(result['summary']['completed_predictions'],2)

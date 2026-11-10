@@ -31,16 +31,26 @@ h3 { font-size: 15px; }
 .section-heading span { font-size: 12px; }
 .badge.forfeited { background: #513e31; color: #eec29a; }
 .teams strong:last-child { text-align: right; }
-.teams>span { font-size: 13px; color: #8ca6ad; }
-.your-pick strong { color: #e4edeb; }
+.teams>span { font-size: 13px; color: #8ca6ad; white-space: nowrap; }
 .probability-inputs { display: grid; grid-template-columns: repeat(3,1fr); gap: 12px; }
 .valid { color: #c4f36a; font-size: 12px; }
 .notice { padding: 14px; background: #293e33; border: 1px solid #60794d; border-radius: 8px; font-size: 13px; line-height: 1.5; margin: 15px 0; }
 .error { background: #4b2e32; border: 1px solid #8e555e; border-radius: 8px; padding: 14px; color: #ffd8dc; font-size: 13px; margin: 15px 0; }
-.model { border-top: 1px solid #3d5659; padding-top: 12px; }
-.model-probs { display: grid; grid-template-columns: repeat(3,1fr); gap: 10px; }
-.model-probs div { display: flex; flex-direction: column; gap: 8px; }
-.model-probs span { font-size: 11px; color: #9eb6bd; }
+/* Shared grid and inset align the user's and model's probability columns. */
+.your-call { padding: 0 12px 18px; }
+.your-call h3 { color: #c6ff41; margin: 0 0 14px; font-size: 14px; letter-spacing: .4px; }
+.prediction-probs { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 0; }
+.prediction-probs>div { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.prediction-probs>div+div { border-left: 1px solid #49616a; padding-left: 18px; }
+.prediction-probs span { font-size: 12px; color: #b4cbd4; }
+.prediction-probs strong { font: 32px 'Space Grotesk',sans-serif; color: #c6ff41; }
+.model { border-top: 1px solid #3d5659; padding-top: 16px; }
+.model-panel { border: 1px solid #2d4651; border-radius: 12px; background: #071d27; padding: 12px 11px; }
+.model-panel h3 { color: #dce9ee; font-size: 12px; margin: 0 0 10px; letter-spacing: .4px; }
+.model-probs strong { font-size: 23px; color: #edf3f5; }
+.model-probs span { font-size: 11px; }
+.forfeit-note { border: 1px solid #36515b; border-radius: 10px; background: #0a202a; color: #bfd1d8; padding: 12px; font-size: 13px; line-height: 1.6; margin: 0 0 16px; }
+.lock-note { margin-bottom: 0; }
 .empty { padding: 45px; text-align: center; color: #bdcecf; line-height: 1.7; }
 .comparison { display: grid; grid-template-columns: 1fr 1fr; margin: 22px 0; gap: 20px; }
 .comparison div { background: #12262d; padding: 25px; border-radius: 8px; display: flex; flex-direction: column; gap: 8px; }
@@ -94,19 +104,22 @@ h2 { font-size: 22px; letter-spacing: -.4px; }
 .panel { border: 1px solid #3c5963; background: linear-gradient(120deg,#102b35,#0b222c); border-radius: 14px; padding: 22px; }
 .match-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); align-items: start; gap: 18px; }
 .match { padding: 18px 20px; min-width: 0; }
-.match.expanded { border-color: #c6ff41; box-shadow: 0 0 0 1px #c6ff4120; }
 .match-top { display: flex; align-items: center; justify-content: space-between; color: #a4bbc1; gap: 10px; font-size: 12px; }
 .badge { text-transform: capitalize; background: #2c424a; border-radius: 4px; padding: 5px 9px; font-weight: 600; white-space: nowrap; }
-.badge.predicted,.badge.revealed { color: #c6ff41; background: #2b4521; }
+.badge.not-predicted { color: #e0edf2; background: #304650; }
+.badge.predicted { color: #c8efff; background: #10495e; }
+.badge.locked { color: #e2e8eb; background: #384a53; }
+.badge.correct { color: #d6ff9b; background: #284b25; }
+.badge.incorrect { color: #ffd0d4; background: #572e37; }
+.badge.expired { color: #bac8ce; background: #293b45; }
+.match.status-correct { box-shadow: inset 4px 0 #baff3c; }
+.match.status-incorrect { box-shadow: inset 4px 0 #eb6a7b; }
 .teams { font-size: 18px; display: grid; align-items: center; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); padding: 22px 0; gap: 12px; }
 .team { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .team strong { font-size: 18px; overflow-wrap: anywhere; }
 .away-team { justify-content: flex-end; text-align: right; }
 .crest { width: 52px; height: 60px; object-fit: contain; flex-shrink: 0; }
 .crest-fallback { border: 1px solid #54707a; border-radius: 12px; display: grid; place-items: center; font-size: 15px; color: #baff3c; }
-.your-pick { display: flex; justify-content: space-between; border-radius: 7px; color: #b3c8c9; background: #051923; margin-bottom: 12px; padding: 10px 12px; font-size: 12px; gap: 10px; flex-wrap: wrap; }
-.model-probs strong { font: 27px 'Space Grotesk',sans-serif; color: #c6ff41; }
-.model-probs>div+div { border-left: 1px solid #49616a; padding-left: 16px; }
 .eyebrow { font-weight: 700; color: #c6ff41; font-size: 11px; letter-spacing: 1px; }
 .model .small { margin-bottom: 0; }
 .actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 16px; }
@@ -195,15 +208,15 @@ footer a { color: inherit; }
   .stats>div { padding: 16px 10px; }
   .match-top { font-size: 11px; }
   .actions button { padding: 10px; }
-  .your-pick { font-size: 11px; }
 }
 @media (max-width:480px) {
+  .prediction-probs strong { font-size: 27px; }
+  .model-probs strong { font-size: 20px; }
+  .prediction-probs>div+div { padding-left: 8px; }
+  .match .actions { flex-direction: column; }
   .team { flex-direction: column; text-align: center; gap: 8px; }
   .away-team { flex-direction: column; }
   .away-team .crest { order: -1; }
   .team strong,.teams strong:last-child { text-align: center; font-size: 15px; overflow-wrap: normal; }
-  .teams { grid-template-columns: minmax(0,1fr) 20px minmax(0,1fr); }
-  .model-probs strong { font-size: 24px; }
-  .model-probs>div+div { padding-left: 8px; }
-  .model-probs { gap: 8px; }
+  .teams { grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); }
 }
