@@ -70,7 +70,8 @@ th { color: #a7bec4; background: #192d35; font-size: 11px; }
 .pitch strong { font: italic 30px Georgia; color: #6a8a8f; }
 .setup { max-width: 700px; margin: 70px auto; }
 footer { padding: 25px 5%; border-top: 1px solid #2b3e45; font-size: 10px; letter-spacing: 2px; color: #6e909a; display: flex; justify-content: space-between; }
-footer span { letter-spacing: 0; }
+footer span { letter-spacing: 0; max-width: 560px; text-align: right; line-height: 1.5; }
+.footer-sources { display: flex; flex-direction: column; gap: 6px; }
 /* Phase 1: the existing components share one compact navy/lime visual system. */
 :root { font-synthesis: none; color-scheme: dark; background: #051923; color: #f2f6f7; font-family: 'DM Sans',sans-serif; }
 body { margin: 0; background: radial-gradient(ellipse at top right,#102b35 0,transparent 65%),#051923; }
@@ -145,6 +146,45 @@ fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
 .account-email { overflow-wrap: anywhere; }
 .signed-in footer { margin: 0 28px 22px 278px; border: 0; border-radius: 14px; background: #102b35; padding: 18px 20px; letter-spacing: 0; font-size: 12px; gap: 18px; color: #cfdbdf; }
 footer a { color: inherit; }
+/* How It Works: reuses .panel, .eyebrow, .muted, .notice and the probability components. */
+.how-it-works { max-width: 1000px; }
+.how-it-works>section { margin-bottom: 56px; }
+.how-it-works h2 { margin: 6px 0 14px; }
+.how-it-works p { margin: 0 0 12px; }
+.how-it-works .muted { max-width: 760px; }
+.how-hero h1 { font-size: 48px; }
+.how-hero .muted { font-size: 17px; }
+.how-hero .tagline { color: #c6ff41; font-weight: 700; margin: 20px 0 24px; }
+.how-hero .pitch { margin-top: 32px; }
+.info-grid { display: grid; gap: 18px; margin: 20px 0; }
+.info-grid.steps { grid-template-columns: repeat(3,minmax(0,1fr)); }
+.info-grid.features,.info-grid.scoring { grid-template-columns: repeat(2,minmax(0,1fr)); }
+.info-grid h3 { margin: 12px 0 10px; font-size: 18px; }
+.step-number,.feature-icon { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; background: #304e23; color: #c5ff40; font: 700 17px 'Space Grotesk',sans-serif; }
+.how-subheading { font-size: 20px; margin: 36px 0 4px; }
+.demo { margin: 20px 0; }
+.demo h3 { margin: 0 0 14px; }
+.goal-sliders { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 24px; margin-bottom: 18px; }
+.goal-sliders span { display: flex; justify-content: space-between; gap: 10px; }
+.goal-sliders strong { color: #c6ff41; font-size: 16px; }
+.demo input[type=range] { padding: 0; border: 0; background: none; accent-color: #baff3c; height: 32px; }
+.demo .model-panel { margin-bottom: 12px; }
+.brier-results { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; margin: 18px 0 14px; }
+.brier-results>div { background: #12262d; border-radius: 8px; padding: 14px; display: flex; flex-direction: column; gap: 6px; }
+.brier-results span { font-size: 12px; color: #a8bec2; }
+.brier-results strong { font: 26px 'Space Grotesk',sans-serif; color: #c4f36a; }
+.details summary { cursor: pointer; font-weight: 700; padding: 4px 0; }
+.details[open] summary { margin-bottom: 12px; }
+.details ul { margin: 0; padding-left: 20px; }
+.details li { margin-bottom: 8px; }
+.details code { font-size: 12px; color: #dce9ee; overflow-wrap: anywhere; }
+.faq { border: 1px solid #3c5963; border-radius: 14px; overflow: hidden; }
+.faq .details { padding: 16px 22px; background: #0b222c; }
+.faq .details+.details { border-top: 1px solid #30454d; }
+.faq .details p { margin: 0; }
+.coming-soon { border-style: dashed; background: #0a202a; }
+.coming-soon h2 { margin-top: 14px; }
+.how-cta { text-align: center; padding: 10px 0 20px; }
 .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
 @media (min-width:1700px) {
   .dashboard { margin-right: auto; margin-left: max(250px,calc((100vw - 1350px)/2)); }
@@ -168,7 +208,8 @@ footer a { color: inherit; }
   .crest { width: 52px; height: 60px; }
 }
 @media (max-width:760px) {
-  footer span { display: none; }
+  footer { flex-direction: column; gap: 14px; }
+  footer span { text-align: left; }
   .comparison div { padding: 16px; }
   .setup { margin: 35px 16px; }
   .pitch { display: none; }
@@ -208,6 +249,12 @@ footer a { color: inherit; }
   .stats>div { padding: 16px 10px; }
   .match-top { font-size: 11px; }
   .actions button { padding: 10px; }
+  /* Five tabs no longer fit on one line on narrow phones, so they may wrap. */
+  .sidebar nav { flex-wrap: wrap; }
+  .how-hero h1 { font-size: 34px; }
+  .how-hero .muted { font-size: 15px; }
+  .info-grid.steps,.info-grid.features,.info-grid.scoring,.goal-sliders { grid-template-columns: 1fr; }
+  .how-it-works>section { margin-bottom: 44px; }
 }
 @media (max-width:480px) {
   .prediction-probs strong { font-size: 27px; }
@@ -219,4 +266,8 @@ footer a { color: inherit; }
   .away-team .crest { order: -1; }
   .team strong,.teams strong:last-child { text-align: center; font-size: 15px; overflow-wrap: normal; }
   .teams { grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); }
+  .sidebar nav { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); }
+  .brier-results { gap: 6px; }
+  .brier-results>div { padding: 10px 8px; }
+  .brier-results strong { font-size: 20px; }
 }

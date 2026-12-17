@@ -151,11 +151,11 @@ The database protects the data in four ways:
 - Points from each team's last 5 league matches.
 - Home-venue points for the home team, and away-venue points for the away team, over their last 5 such matches.
 - Goals scored and conceded by each team over its last 5 matches.
-- Each team's Elo rating: every team starts at 1500 in 2015–16, and ratings update after each match with K = 20.
+- Each team's Elo rating: a team starts at 1500 when it first appears in the data (2015–16 onwards), and ratings update after each match with K = 20.
 
 If a team has fewer than five qualifying prior matches, no prediction is generated for that fixture; missing values aren't filled in.
 
-**Training.** Training data covers eleven Premier League seasons (2015–16 to 2025–26), split by season to avoid look-ahead:
+**Training.** The historical data covers eleven Premier League seasons (2015–16 to 2025–26) from Football-Data.co.uk, split by season to avoid look-ahead:
 
 | Split | Seasons |
 | --- | --- |
@@ -301,10 +301,14 @@ More detailed engineering notes are in [`backend/MATCHWEEK.md`](backend/MATCHWEE
 - Touchline currently supports the 2026–27 Premier League season only.
 - Friend competitions and leaderboards aren't available yet.
 - The app doesn't offer password reset.
-- A match gets no model prediction if either team has fewer than five qualifying prior Premier League matches. This can happen with promoted clubs early in the season.
+- A match gets no model prediction if either team has fewer than five qualifying prior Premier League matches. Earlier Premier League seasons count, so this mainly affects promoted clubs with little or no Premier League history since 2015–16.
 - Fixtures, results and new model predictions update only when the hourly worker runs, and depend on football-data.org being available.
 - Model probabilities are statistical estimates, not guarantees.
 
 ## Data and attribution
 
-Fixture and result data are provided by [football-data.org](https://www.football-data.org/). Touchline is a personal project for educational and portfolio purposes.
+- **Live fixtures and results:** Football data provided by the [Football-Data.org API](https://www.football-data.org/).
+- **Historical results:** Premier League results from 2015–16 to 2025–26 come from [Football-Data.co.uk](https://www.football-data.co.uk/). They're used to train the models and to calculate each team's form and Elo rating. Football-Data.co.uk provides this data free for private, non-commercial use.
+- **Club names and crests** are trademarks of their respective owners and are shown for identification only. Touchline isn't affiliated with the Premier League or any club.
+
+Touchline is a personal, non-commercial project for educational and portfolio purposes.

@@ -200,6 +200,27 @@ try {
  assert.equal(await newlyFinished.locator('.badge').innerText(),'Expired')
  assert.equal(previouslyOpen.revealed_at,null)
  assert.equal(await newlyFinished.getByRole('button',{name:'Reveal model prediction'}).count(),0)
+ // How It Works demos run locally: no API requests, and they never touch real predictions.
+ await page.setViewportSize({width:1600,height:1000})
+ const requestsBefore=modelReads.length, savedBefore=JSON.stringify(fixtures)
+ await page.getByRole('button',{name:'How It Works',exact:true}).click()
+ await page.getByRole('heading',{name:'Two models. One prediction.'}).waitFor()
+ const demoOdds=page.locator('.demo .model-probs strong')
+ assert.deepEqual(await demoOdds.allTextContents(),['44.4%','24.5%','31.1%'])
+ await page.getByRole('slider',{name:/Man Utd goal estimate/}).fill('3.5')
+ assert.notEqual(await demoOdds.first().innerText(),'44.4%')
+ await page.getByRole('button',{name:'Chelsea 95%',exact:true}).click()
+ assert.deepEqual(await page.locator('.brier-results strong').allTextContents(),['1.844','1.864','0.004'])
+ assert.equal(modelReads.length,requestsBefore)
+ assert.equal(JSON.stringify(fixtures),savedBefore)
+ for(const width of [1600,1200,1000,768,760,480,390,320]){
+  await page.setViewportSize({width,height:900})
+  assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth),`How It Works overflow at ${width}`)
+  if(process.env.TOUCHLINE_SCREENSHOTS&&(width===1600||width===390))await page.screenshot({path:`${process.env.TOUCHLINE_SCREENSHOTS}/touchline-how-it-works-${width}.png`,fullPage:true})
+ }
+ await page.setViewportSize({width:1600,height:1000})
+ await page.getByRole('button',{name:'Start predicting'}).last().click()
+ await page.getByRole('heading',{name:/Matchweek/}).waitFor()
  // Login uses the same global styles but no authenticated session.
  const login=await browser.newPage()
  await login.route('**/*',route=>{
